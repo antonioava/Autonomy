@@ -20,6 +20,7 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
   const [valor, setValor] = useState('')
   const [preco, setPreco] = useState('')
   const [litrosTexto, setLitrosTexto] = useState('')
+  const [tripTexto, setTripTexto] = useState('')
   const [tanqueCheio, setTanqueCheio] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -31,13 +32,26 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
       ? Number.isFinite(valorN) && Number.isFinite(precoN) ? litrosPorValor(valorN, precoN) : 0
       : Math.max(0, lerDecimal(litrosTexto) || 0)
 
-  const antes = litrosRestantes(veiculo)
-  const { litrosDepois } = aplicarAbastecimento(veiculo, litros, tanqueCheio)
+  const tripN = lerDecimal(tripTexto)
+  const tripValido = tripTexto.trim() !== '' && Number.isFinite(tripN) && tripN >= veiculo.kmTrip
+  // Usa o km digitado agora, para não calcular com um trip desatualizado
+  const atual: Veiculo = tripValido ? { ...veiculo, kmTrip: tripN } : veiculo
+  const antes = litrosRestantes(atual)
+  const { litrosDepois } = aplicarAbastecimento(atual, litros, tanqueCheio)
+  const passouDoTanque = tripValido && tripN / veiculo.consumo > veiculo.litrosBase + 0.5
   const kmDepois = Math.round(litrosDepois * veiculo.consumo)
   const sobra = !tanqueCheio && antes + litros > veiculo.tanque + 0.5
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
+    if (tripTexto.trim() === '' || !Number.isFinite(tripN)) {
+      setErro('Informe o km que o trip está marcando agora, antes de zerar.')
+      return
+    }
+    if (tripN < veiculo.kmTrip) {
+      setErro(`O trip não pode ser menor que o último registrado (${veiculo.kmTrip.toLocaleString('pt-BR')} km). Confira se ele já foi zerado.`)
+      return
+    }
     if (!tanqueCheio && litros <= 0) {
       setErro(modo === 'valor' ? 'Informe o valor pago e o preço do litro.' : 'Informe quantos litros entraram.')
       return
@@ -45,7 +59,7 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
     setErro(null)
     setSalvando(true)
     try {
-      await registrarAbastecimento(uid, veiculo, {
+      await registrarAbastecimento(uid, atual, {
         litros,
         valor: modo === 'valor' && Number.isFinite(valorN) ? valorN : null,
         preco: Number.isFinite(precoN) ? precoN : null,
@@ -87,6 +101,19 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
           </div>
         )}
 
+        <Campo
+          rotulo="Km no trip agora"
+          inputMode="decimal"
+          placeholder={`Último: ${veiculo.kmTrip.toLocaleString('pt-BR')}`}
+          sufixo="km"
+          value={tripTexto}
+          onChange={(e) => setTripTexto(e.target.value)}
+          ajuda="Olhe o painel do carro antes de zerar. Assim o app sabe quanto sobrou no tanque."
+        />
+        {passouDoTanque && (
+          <p className="texto-suave">Esse km passa do que o tanque daria. Vou considerar que ele estava vazio.</p>
+        )}
+
         <label className="interruptor">
           <input type="checkbox" checked={tanqueCheio} onChange={(e) => setTanqueCheio(e.target.checked)} />
           <span className="interruptor__trilho" aria-hidden="true" />
@@ -98,7 +125,7 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
 
         <div className="aviso">
           <Icone nome="velocimetro" />
-          <span>Depois de salvar, <strong>zere o trip</strong> do painel do carro.</span>
+          <span>Depois de salvar, <strong>zere o trip</strong> do painel do carro. O app zera o dele sozinho.</span>
         </div>
 
         {erro && <p className="erro">{erro}</p>}
