@@ -3,7 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { aplicarAbastecimento, diasSemTrip, litrosPorValor, litrosRestantes, type Veiculo } from '../lib/calculo'
-import { registrarAbastecimento } from '../lib/dados'
+import { mensagemDeErro, registrarAbastecimento } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -67,8 +67,8 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
         tanqueCheio,
       })
       onConcluir()
-    } catch {
-      setErro('Não foi possível salvar. Verifique a internet e tente de novo.')
+    } catch (e) {
+      setErro(mensagemDeErro(e))
       setSalvando(false)
     }
   }

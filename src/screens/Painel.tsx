@@ -4,7 +4,7 @@ import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { Medidor } from '../components/Medidor'
 import { calcularAutonomia, diasSemTrip, type Abastecimento, type Veiculo } from '../lib/calculo'
-import { atualizarKm } from '../lib/dados'
+import { atualizarKm, mensagemDeErro } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -40,10 +40,10 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
     setErro(null)
     setSalvando(true)
     try {
-      await atualizarKm(uid, veiculo.id, valor)
+      await atualizarKm(uid, veiculo, valor)
       setKm('')
-    } catch {
-      setErro('Não foi possível salvar. Tente de novo.')
+    } catch (e) {
+      setErro(mensagemDeErro(e))
     } finally {
       setSalvando(false)
     }

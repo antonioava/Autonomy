@@ -9,9 +9,12 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  updateDoc,
+  getDocs,
+  runTransaction,
   writeBatch,
   type DocumentData,
+  type DocumentReference,
+  type Transaction,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { aplicarAbastecimento, type Abastecimento, type Veiculo } from './calculo'
@@ -34,6 +37,7 @@ function paraVeiculo(id: string, d: DocumentData): Veiculo {
     kmTrip: num(d.kmTrip),
     atualizadoEm: ms(d.atualizadoEm),
     tripEm: ms(d.tripEm),
+    versao: num(d.versao),
   }
 }
 
@@ -86,11 +90,44 @@ export function useAbastecimentos(uid: string, vid: string | undefined) {
 
 export type DadosVeiculo = Pick<Veiculo, 'nome' | 'tanque' | 'reserva' | 'consumo'>
 
+/**
+ * O veículo mudou em outro aparelho (ou aba) depois que esta tela carregou.
+ * As gravações abaixo usam transação e conferem a `versao` do documento,
+ * para um aparelho não sobrescrever o que o outro acabou de salvar.
+ */
+export class ConflitoError extends Error {
+  constructor(mensagem = 'Os dados deste veículo mudaram em outro aparelho. Confira os números atualizados e tente de novo.') {
+    super(mensagem)
+    this.name = 'ConflitoError'
+  }
+}
+
+/** Mensagem amigável para mostrar quando uma gravação falha */
+export function mensagemDeErro(e: unknown, padrao = 'Não foi possível salvar. Verifique a internet e tente de novo.') {
+  return e instanceof ConflitoError ? e.message : padrao
+}
+
+async function comVeiculoAtual(
+  uid: string,
+  v: Pick<Veiculo, 'id' | 'versao'>,
+  gravar: (t: Transaction, atual: Veiculo, ref: DocumentReference) => void,
+) {
+  const ref = doc(veiculosRef(uid), v.id)
+  await runTransaction(db!, async (t) => {
+    const snap = await t.get(ref)
+    if (!snap.exists()) throw new ConflitoError('Este veículo foi excluído em outro aparelho.')
+    const atual = paraVeiculo(snap.id, snap.data())
+    if (atual.versao !== v.versao) throw new ConflitoError()
+    gravar(t, atual, ref)
+  })
+}
+
 export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora: number) {
   const ref = await addDoc(veiculosRef(uid), {
     ...dados,
     litrosBase: Math.min(dados.tanque, Math.max(0, litrosAgora)),
     kmTrip: 0,
+    versao: 1,
     tripEm: serverTimestamp(),
     criadoEm: serverTimestamp(),
     atualizadoEm: serverTimestamp(),
@@ -98,33 +135,66 @@ export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora
   return ref.id
 }
 
-export async function editarVeiculo(uid: string, vid: string, dados: DadosVeiculo) {
-  await updateDoc(doc(veiculosRef(uid), vid), { ...dados, atualizadoEm: serverTimestamp() })
+export async function editarVeiculo(uid: string, v: Veiculo, dados: DadosVeiculo) {
+  await comVeiculoAtual(uid, v, (t, atual, ref) => {
+    t.update(ref, {
+      ...dados,
+      // Se o tanque diminuiu, o que está nele não pode passar da nova capacidade
+      litrosBase: Math.min(dados.tanque, atual.litrosBase),
+      versao: (atual.versao ?? 0) + 1,
+      atualizadoEm: serverTimestamp(),
+    })
+  })
 }
 
+/** Exclui o veículo e o histórico dele (o Firestore não apaga subcoleções sozinho) */
 export async function excluirVeiculo(uid: string, vid: string) {
+  const historico = await getDocs(abastecimentosRef(uid, vid))
+  for (let i = 0; i < historico.docs.length; i += 400) {
+    const lote = writeBatch(db!)
+    historico.docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref))
+    await lote.commit()
+  }
   await deleteDoc(doc(veiculosRef(uid), vid))
 }
 
-export async function atualizarKm(uid: string, vid: string, kmTrip: number) {
-  await updateDoc(doc(veiculosRef(uid), vid), { kmTrip: Math.max(0, kmTrip), tripEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
+export async function atualizarKm(uid: string, v: Veiculo, kmTrip: number) {
+  await comVeiculoAtual(uid, v, (t, atual, ref) => {
+    t.update(ref, {
+      kmTrip: Math.max(0, kmTrip),
+      versao: (atual.versao ?? 0) + 1,
+      tripEm: serverTimestamp(),
+      atualizadoEm: serverTimestamp(),
+    })
+  })
 }
 
+/** `v.kmTrip` deve ser o que o trip marcava na hora de abastecer, antes de zerar */
 export async function registrarAbastecimento(
   uid: string,
   v: Veiculo,
   dados: { litros: number; valor: number | null; preco: number | null; tanqueCheio: boolean },
 ) {
-  const { litrosAntes, litrosDepois } = aplicarAbastecimento(v, dados.litros, dados.tanqueCheio)
-  const lote = writeBatch(db!)
-  lote.set(doc(abastecimentosRef(uid, v.id)), {
-    ...dados,
-    data: serverTimestamp(),
-    kmRodados: v.kmTrip,
-    litrosAntes,
-    litrosDepois,
+  let litrosDepois = 0
+  await comVeiculoAtual(uid, v, (t, atual, ref) => {
+    if (v.kmTrip < atual.kmTrip) throw new ConflitoError()
+    // Calcula com o que está salvo no servidor, só trocando o km do trip
+    const conta = aplicarAbastecimento({ ...atual, kmTrip: v.kmTrip }, dados.litros, dados.tanqueCheio)
+    litrosDepois = conta.litrosDepois
+    t.set(doc(abastecimentosRef(uid, v.id)), {
+      ...dados,
+      data: serverTimestamp(),
+      kmRodados: v.kmTrip,
+      litrosAntes: conta.litrosAntes,
+      litrosDepois,
+    })
+    t.update(ref, {
+      litrosBase: litrosDepois,
+      kmTrip: 0,
+      versao: (atual.versao ?? 0) + 1,
+      tripEm: serverTimestamp(),
+      atualizadoEm: serverTimestamp(),
+    })
   })
-  lote.update(doc(veiculosRef(uid), v.id), { litrosBase: litrosDepois, kmTrip: 0, tripEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
-  await lote.commit()
   return litrosDepois
 }

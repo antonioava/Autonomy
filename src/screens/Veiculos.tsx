@@ -3,7 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { calcularAutonomia, type Veiculo } from '../lib/calculo'
-import { criarVeiculo, editarVeiculo, excluirVeiculo } from '../lib/dados'
+import { criarVeiculo, editarVeiculo, excluirVeiculo, mensagemDeErro } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -138,14 +138,14 @@ function FormVeiculo({
     setSalvando(true)
     try {
       if (veiculo) {
-        await editarVeiculo(uid, veiculo.id, dados)
+        await editarVeiculo(uid, veiculo, dados)
         onPronto(veiculo.id)
       } else {
         const agora = lerDecimal(litrosAgora)
         onPronto(await criarVeiculo(uid, dados, Number.isFinite(agora) ? agora : 0))
       }
-    } catch {
-      setErro('Não foi possível salvar. Tente de novo.')
+    } catch (e) {
+      setErro(mensagemDeErro(e))
       setSalvando(false)
     }
   }
@@ -153,8 +153,13 @@ function FormVeiculo({
   async function excluir() {
     if (!veiculo) return
     setSalvando(true)
-    await excluirVeiculo(uid, veiculo.id)
-    onPronto()
+    try {
+      await excluirVeiculo(uid, veiculo.id)
+      onPronto()
+    } catch (e) {
+      setErro(mensagemDeErro(e, 'Não foi possível excluir. Verifique a internet e tente de novo.'))
+      setSalvando(false)
+    }
   }
 
   return (
@@ -167,7 +172,7 @@ function FormVeiculo({
         )}
       </div>
 
-      <Campo rotulo="Nome" placeholder="Ex.: Onix prata" value={nome} onChange={(e) => setNome(e.target.value)} />
+      <Campo rotulo="Nome" placeholder="Ex.: Onix 1.0 2020" value={nome} onChange={(e) => setNome(e.target.value)} />
       <div className="grade-campos">
         <Campo rotulo="Tanque" inputMode="decimal" placeholder="44" sufixo="L" value={tanque} onChange={(e) => setTanque(e.target.value)} />
         <Campo

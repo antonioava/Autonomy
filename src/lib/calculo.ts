@@ -14,6 +14,8 @@ export type Veiculo = {
   atualizadoEm?: number
   /** Quando o km do trip foi informado pela última vez (ms) */
   tripEm?: number
+  /** Aumenta a cada gravação; usado para detectar edição em outro aparelho */
+  versao?: number
 }
 
 const DIA = 24 * 60 * 60 * 1000
