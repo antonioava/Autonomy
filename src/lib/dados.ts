@@ -33,6 +33,7 @@ function paraVeiculo(id: string, d: DocumentData): Veiculo {
     litrosBase: num(d.litrosBase),
     kmTrip: num(d.kmTrip),
     atualizadoEm: ms(d.atualizadoEm),
+    tripEm: ms(d.tripEm),
   }
 }
 
@@ -90,6 +91,7 @@ export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora
     ...dados,
     litrosBase: Math.min(dados.tanque, Math.max(0, litrosAgora)),
     kmTrip: 0,
+    tripEm: serverTimestamp(),
     criadoEm: serverTimestamp(),
     atualizadoEm: serverTimestamp(),
   })
@@ -105,14 +107,20 @@ export async function excluirVeiculo(uid: string, vid: string) {
 }
 
 export async function atualizarKm(uid: string, vid: string, kmTrip: number) {
-  await updateDoc(doc(veiculosRef(uid), vid), { kmTrip: Math.max(0, kmTrip), atualizadoEm: serverTimestamp() })
+  await updateDoc(doc(veiculosRef(uid), vid), {
+    kmTrip: Math.max(0, kmTrip),
+    tripEm: serverTimestamp(),
+    atualizadoEm: serverTimestamp(),
+  })
 }
 
+/** `kmTrip` é o que o trip marcava na hora de abastecer, antes de zerar */
 export async function registrarAbastecimento(
   uid: string,
-  v: Veiculo,
-  dados: { litros: number; valor: number | null; preco: number | null; tanqueCheio: boolean },
+  veiculo: Veiculo,
+  { kmTrip, ...dados }: { kmTrip: number; litros: number; valor: number | null; preco: number | null; tanqueCheio: boolean },
 ) {
+  const v = { ...veiculo, kmTrip }
   const { litrosAntes, litrosDepois } = aplicarAbastecimento(v, dados.litros, dados.tanqueCheio)
   const lote = writeBatch(db!)
   lote.set(doc(abastecimentosRef(uid, v.id)), {
@@ -122,7 +130,12 @@ export async function registrarAbastecimento(
     litrosAntes,
     litrosDepois,
   })
-  lote.update(doc(veiculosRef(uid), v.id), { litrosBase: litrosDepois, kmTrip: 0, atualizadoEm: serverTimestamp() })
+  lote.update(doc(veiculosRef(uid), v.id), {
+    litrosBase: litrosDepois,
+    kmTrip: 0,
+    tripEm: serverTimestamp(),
+    atualizadoEm: serverTimestamp(),
+  })
   await lote.commit()
   return litrosDepois
 }

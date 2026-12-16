@@ -12,6 +12,41 @@ export type Veiculo = {
   /** Km marcados no trip desde o último abastecimento */
   kmTrip: number
   atualizadoEm?: number
+  /** Quando o km do trip foi informado pela última vez (ms) */
+  tripEm?: number
+}
+
+const DIA = 24 * 60 * 60 * 1000
+
+/** Dias desde a última vez que o km do trip foi informado (null se não se sabe) */
+export function diasSemTrip(v: Pick<Veiculo, 'tripEm' | 'atualizadoEm'>, agora = Date.now()): number | null {
+  const quando = v.tripEm || v.atualizadoEm
+  if (!quando) return null
+  return Math.max(0, Math.floor((agora - quando) / DIA))
+}
+
+export type ConferenciaTrip = { erro?: string; aviso?: string }
+
+/**
+ * Confere o km do trip digitado na hora de abastecer.
+ * Bloqueia o que certamente está errado; só avisa o que pode estar errado.
+ */
+export function conferirTrip(v: Veiculo, km: number): ConferenciaTrip {
+  if (!Number.isFinite(km) || km < 0) {
+    return { erro: 'Olhe o trip no painel do carro e digite o km antes de salvar.' }
+  }
+  if (km + 0.5 < v.kmTrip) {
+    return {
+      erro: `Esse valor é menor que o último registrado (${v.kmTrip.toLocaleString('pt-BR')} km). ` +
+        'Se você já zerou o trip, digite quanto ele marcava antes de zerar.',
+    }
+  }
+  if (v.consumo > 0 && km / v.consumo > v.litrosBase + 0.5) {
+    return {
+      aviso: 'Com esse km o tanque já teria secado pela conta do app. Confira o número ou ajuste o consumo do veículo.',
+    }
+  }
+  return {}
 }
 
 export type Abastecimento = {

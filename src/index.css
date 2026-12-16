@@ -349,6 +349,12 @@ code { background: var(--superficie-2); padding: 0 4px; border-radius: 4px; }
 .interruptor input:focus-visible + .interruptor__trilho { outline: 2px solid var(--ciano); outline-offset: 2px; }
 
 .aviso { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 8px; background: rgb(255 197 61 / 0.08); border: 1px solid rgb(255 197 61 / 0.35); color: var(--atencao); font-size: 0.9rem; }
+.aviso--forte { background: rgb(255 122 26 / 0.1); border-color: rgb(255 122 26 / 0.55); color: #ffd2b0; box-shadow: 0 0 18px rgb(255 122 26 / 0.15); }
+.aviso--forte svg { color: var(--nitro); flex: none; }
+.aviso--forte strong { color: #fff; }
+.painel__km--lembrete { border-color: rgb(255 122 26 / 0.55); box-shadow: 0 0 28px rgb(255 122 26 / 0.18), var(--sombra); }
+.campo__alerta { color: var(--atencao); font-weight: 600; }
+.campo__caixa:has(input[aria-invalid='true']) { border-color: var(--perigo); box-shadow: 0 0 0 3px rgb(255 59 79 / 0.15); }
 .acoes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
 .acoes__espaco { flex: 1; }
 @media (max-width: 520px) { .acoes > .botao { flex: 1 1 140px; } .acoes__espaco { display: none; } }

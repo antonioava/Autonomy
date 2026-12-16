@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
-import { aplicarAbastecimento, litrosPorValor, litrosRestantes, type Veiculo } from '../lib/calculo'
+import { aplicarAbastecimento, conferirTrip, diasSemTrip, litrosPorValor, litrosRestantes, type Veiculo } from '../lib/calculo'
 import { registrarAbastecimento } from '../lib/dados'
 
 type Props = {
@@ -23,6 +23,15 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
   const [tanqueCheio, setTanqueCheio] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [kmTexto, setKmTexto] = useState('')
+  const [avisoVisto, setAvisoVisto] = useState(false)
+
+  // O km do trip é obrigatório: sem ele, a conta de quanto havia no tanque fica errada
+  const kmN = lerDecimal(kmTexto)
+  const kmInformado = kmTexto.trim() !== ''
+  const conferencia = kmInformado ? conferirTrip(veiculo, kmN) : {}
+  const veiculoAgora = kmInformado && !conferencia.erro ? { ...veiculo, kmTrip: kmN } : veiculo
+  const dias = diasSemTrip(veiculo)
 
   const valorN = lerDecimal(valor)
   const precoN = lerDecimal(preco)
@@ -31,21 +40,35 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
       ? Number.isFinite(valorN) && Number.isFinite(precoN) ? litrosPorValor(valorN, precoN) : 0
       : Math.max(0, lerDecimal(litrosTexto) || 0)
 
-  const antes = litrosRestantes(veiculo)
-  const { litrosDepois } = aplicarAbastecimento(veiculo, litros, tanqueCheio)
+  const antes = litrosRestantes(veiculoAgora)
+  const { litrosDepois } = aplicarAbastecimento(veiculoAgora, litros, tanqueCheio)
   const kmDepois = Math.round(litrosDepois * veiculo.consumo)
   const sobra = !tanqueCheio && antes + litros > veiculo.tanque + 0.5
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
+    if (!kmInformado) {
+      setErro('Antes de salvar, digite o km que o trip está marcando agora.')
+      return
+    }
+    if (conferencia.erro) {
+      setErro(conferencia.erro)
+      return
+    }
     if (!tanqueCheio && litros <= 0) {
       setErro(modo === 'valor' ? 'Informe o valor pago e o preço do litro.' : 'Informe quantos litros entraram.')
+      return
+    }
+    if (conferencia.aviso && !avisoVisto) {
+      setAvisoVisto(true)
+      setErro('Confira o aviso sobre o km. Se estiver certo, toque em Salvar de novo.')
       return
     }
     setErro(null)
     setSalvando(true)
     try {
       await registrarAbastecimento(uid, veiculo, {
+        kmTrip: kmN,
         litros,
         valor: modo === 'valor' && Number.isFinite(valorN) ? valorN : null,
         preco: Number.isFinite(precoN) ? precoN : null,
@@ -65,6 +88,36 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
           <p className="sobretitulo">{veiculo.nome}</p>
           <h1 className="titulo">Novo abastecimento</h1>
         </div>
+
+        {dias !== null && dias >= 1 && (
+          <div className="aviso aviso--forte" role="status">
+            <Icone nome="alerta" />
+            <span>
+              Você não atualiza o trip há <strong>{dias === 1 ? '1 dia' : `${dias} dias`}</strong>. Olhe o painel do carro
+              antes de zerar e digite o km abaixo.
+            </span>
+          </div>
+        )}
+
+        <Campo
+          rotulo="Km no trip agora (antes de zerar)"
+          inputMode="decimal"
+          placeholder={`último: ${veiculo.kmTrip.toLocaleString('pt-BR')}`}
+          sufixo="km"
+          value={kmTexto}
+          aria-required="true"
+          aria-invalid={Boolean(conferencia.erro)}
+          onChange={(e) => {
+            setKmTexto(e.target.value)
+            setAvisoVisto(false)
+            setErro(null)
+          }}
+          ajuda={
+            conferencia.erro ? <span className="erro">{conferencia.erro}</span>
+            : conferencia.aviso ? <span className="campo__alerta">{conferencia.aviso}</span>
+            : 'Obrigatório. É com ele que o app sabe quanto tinha no tanque antes de abastecer.'
+          }
+        />
 
         <div className="alternador" role="tablist" aria-label="Como informar o abastecimento">
           <button type="button" role="tab" aria-selected={modo === 'valor'} onClick={() => setModo('valor')}>
@@ -114,6 +167,7 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
       <aside className="cartao resumo">
         <h2 className="subtitulo">Como vai ficar</h2>
         <dl className="resumo__lista">
+          <div><dt>Trip</dt><dd>{kmInformado && !conferencia.erro ? `${kmN.toLocaleString('pt-BR')} km` : '—'}</dd></div>
           <div><dt>Antes</dt><dd>{antes.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</dd></div>
           <div><dt>Entrando</dt><dd>{tanqueCheio ? 'Até completar' : `${litros.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L`}</dd></div>
           {modo === 'valor' && Number.isFinite(valorN) && valorN > 0 && <div><dt>Valor</dt><dd>{moeda(valorN)}</dd></div>}
