@@ -2,7 +2,7 @@
 
 App web (instalável no celular) para saber quantos km o veículo ainda roda até o tanque secar.
 
-Feito com React + Vite (PWA) e Firebase (login com Google, Firestore e Hosting).
+Feito com React + Vite (PWA) e Firebase (login com Google e Firestore), publicado no GitHub Pages.
 
 ## Configurar o Firebase (uma vez)
 
@@ -19,15 +19,16 @@ npm install
 npm run dev
 ```
 
-## Publicar
+## Publicar (GitHub Pages)
 
-```bash
-npm install -g firebase-tools
-firebase login
-firebase use --add            # escolha o projeto criado acima
-npm run build
-firebase deploy               # publica o site e as regras do Firestore
-```
+O site é publicado automaticamente em **https://antonioava.github.io/Autonomy/** a cada push na `main`.
+
+Configuração (uma vez):
+
+1. No GitHub, em **Settings > Pages**, escolha **Source: GitHub Actions**.
+2. Em **Settings > Secrets and variables > Actions > Variables**, crie as variáveis `VITE_FIREBASE_*` com os mesmos valores do `.env.local`.
+3. No Firebase, em **Authentication > Configurações > Domínios autorizados**, adicione `antonioava.github.io`.
+4. Para publicar as regras do Firestore, cole o conteúdo de `firestore.rules` em **Firestore Database > Regras** (ou use `firebase deploy --only firestore:rules`).
 
 Depois de publicado, no celular abra o site e use **Adicionar à tela inicial** para instalar como app.
 
