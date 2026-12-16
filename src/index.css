@@ -81,7 +81,7 @@ code { background: var(--borda); padding: 0 4px; border-radius: 4px; }
 .topo .seletor { margin-left: auto; max-width: 52vw; }
 .topo__sair { margin-left: auto; width: 40px; height: 40px; }
 .topo .seletor + .topo__sair { margin-left: 0; }
-.conteudo { padding: 20px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 1120px; margin: 0 auto; }
+.conteudo { padding: 20px 16px calc(96px + env(safe-area-inset-bottom)); max-width: 1280px; margin: 0 auto; }
 .estrutura--simples .conteudo { padding-bottom: 32px; }
 
 .abas {
@@ -128,8 +128,8 @@ code { background: var(--borda); padding: 0 4px; border-radius: 4px; }
   .lateral__nome { flex: 1; font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lateral .botao-icone { color: #9fd8cf; }
   .lateral .botao-icone:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
-  .conteudo { margin-left: var(--lateral); padding: 40px 48px; max-width: calc(1120px + var(--lateral)); }
-  .estrutura--simples .conteudo { margin-left: var(--lateral); }
+  .estrutura { padding-left: var(--lateral); }
+  .conteudo { padding: 40px 48px; max-width: 1376px; }
 }
 
 /* ---------- Cartões ---------- */
@@ -142,9 +142,42 @@ code { background: var(--borda); padding: 0 4px; border-radius: 4px; }
 .painel__cabeca { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .painel__mensagem { text-align: center; color: #ccfbf1; margin-top: 4px; }
 @media (min-width: 900px) {
-  .painel { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 24px; }
-  .painel__medidor { grid-row: span 2; padding: 28px; }
+  .painel {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-areas: 'medidor stats' 'medidor km' 'recentes recentes';
+    gap: 24px;
+  }
+  .painel__medidor { grid-area: medidor; padding: 32px; display: flex; flex-direction: column; justify-content: space-between; }
+  .painel .estatisticas { grid-area: stats; }
+  .painel__km { grid-area: km; }
+  .painel__recentes { grid-area: recentes; }
+  .painel .medidor { max-width: 520px; width: 100%; }
 }
+@media (min-width: 1280px) {
+  .painel { grid-template-areas: 'medidor stats' 'medidor km' 'medidor recentes'; }
+}
+.painel__recentes { display: grid; gap: 12px; }
+.recentes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.recentes li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--fundo); }
+.recentes__data { color: var(--suave); font-size: 0.85rem; font-weight: 600; white-space: nowrap; min-width: 72px; }
+.link-botao { border: 0; background: none; padding: 0; color: var(--marca); font-weight: 600; }
+.link-botao:hover { text-decoration: underline; }
+.titulo-linha .subtitulo { margin: 0; }
+
+.boas-vindas { display: grid; gap: 16px; }
+.boas-vindas__lado { display: grid; align-content: start; gap: 20px; }
+.boas-vindas__lado .titulo { color: #fff; max-width: 18ch; }
+.passos { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.passos li { display: flex; gap: 14px; align-items: flex-start; }
+.passos li > span:last-child { display: grid; gap: 2px; color: #ccfbf1; font-size: 0.95rem; }
+.passos strong { color: #fff; font-size: 1rem; }
+.passos__icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgb(255 255 255 / 0.12); color: #5eead4; }
+@media (max-width: 899px) { .boas-vindas__lado { display: none; } }
+@media (min-width: 900px) {
+  .boas-vindas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: stretch; }
+  .boas-vindas__lado { padding: 40px; align-content: center; }
+}
+.lateral__dica { font-size: 0.875rem; color: #9fd8cf; line-height: 1.5; padding: 12px 14px; border-radius: 12px; background: rgb(255 255 255 / 0.06); }
 
 .selo { padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; background: rgb(255 255 255 / 0.14); }
 .selo--atencao { background: #fef3c7; color: #92400e; }
@@ -185,10 +218,10 @@ code { background: var(--borda); padding: 0 4px; border-radius: 4px; }
 
 /* ---------- Formulários ---------- */
 .formulario { display: grid; gap: 18px; }
-.formulario--estreito { max-width: 560px; margin: 0 auto; width: 100%; }
+.formulario--estreito { max-width: 720px; margin: 0 auto; width: 100%; }
 @media (min-width: 900px) { .formulario, .resumo { padding: 28px; } }
 .grade-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
-.campo { display: grid; gap: 6px; }
+.campo { display: grid; gap: 6px; align-content: start; }
 .campo__rotulo { font-size: 0.875rem; font-weight: 600; }
 .campo__caixa {
   display: flex; align-items: center; height: 50px; padding: 0 14px;
@@ -279,3 +312,11 @@ code { background: var(--borda); padding: 0 4px; border-radius: 4px; }
 .girando { width: 36px; height: 36px; border: 4px solid var(--borda); border-top-color: var(--marca); border-radius: 50%; animation: girar 0.8s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 2s !important; } }
+
+.tanque { display: grid; gap: 8px; margin-top: 8px; }
+.tanque__barra { position: relative; height: 12px; border-radius: 999px; background: rgb(255 255 255 / 0.14); overflow: hidden; }
+.tanque__nivel { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #5eead4; transition: width 0.6s ease; }
+.medidor--atencao ~ .tanque .tanque__nivel, .tanque--atencao .tanque__nivel { background: #fcd34d; }
+.tanque--reserva .tanque__nivel, .tanque--vazio .tanque__nivel { background: #fb923c; }
+.tanque__marca { position: absolute; top: 0; bottom: 0; width: 2px; background: #fb923c; }
+.tanque__legenda { display: flex; justify-content: space-between; font-size: 0.8rem; color: #99f6e4; font-weight: 600; }

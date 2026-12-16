@@ -18,6 +18,32 @@ type Edicao = { modo: 'novo' } | { modo: 'editar'; veiculo: Veiculo } | null
 export function Veiculos({ uid, veiculos, selecionado, onSelecionar, primeiro }: Props) {
   const [edicao, setEdicao] = useState<Edicao>(primeiro ? { modo: 'novo' } : null)
 
+  if (edicao && primeiro) {
+    return (
+      <div className="boas-vindas">
+        <section className="cartao cartao--destaque boas-vindas__lado">
+          <p className="sobretitulo">Como funciona</p>
+          <h2 className="titulo">Três passos e você sabe até onde o tanque vai.</h2>
+          <ol className="passos">
+            <li>
+              <span className="passos__icone"><Icone nome="carro" /></span>
+              <span><strong>Cadastre o veículo</strong>Tamanho do tanque, litros da reserva e consumo médio.</span>
+            </li>
+            <li>
+              <span className="passos__icone"><Icone nome="bomba" /></span>
+              <span><strong>Registre o abastecimento</strong>Pelo valor pago ou pelos litros, e zere o trip do painel.</span>
+            </li>
+            <li>
+              <span className="passos__icone"><Icone nome="velocimetro" /></span>
+              <span><strong>Acompanhe a autonomia</strong>Informe o km do trip e veja quanto falta, até dentro da reserva.</span>
+            </li>
+          </ol>
+        </section>
+        <FormVeiculo uid={uid} primeiro onPronto={(id) => id && onSelecionar(id)} />
+      </div>
+    )
+  }
+
   if (edicao) {
     return (
       <FormVeiculo
@@ -129,7 +155,7 @@ function FormVeiculo({
   }
 
   return (
-    <form className="cartao formulario formulario--estreito" onSubmit={salvar}>
+    <form className={`cartao formulario ${primeiro ? '' : 'formulario--estreito'}`} onSubmit={salvar}>
       <div>
         <p className="sobretitulo">{primeiro ? 'Bem-vindo' : 'Garagem'}</p>
         <h1 className="titulo">{veiculo ? 'Editar veículo' : primeiro ? 'Cadastre seu veículo' : 'Novo veículo'}</h1>
