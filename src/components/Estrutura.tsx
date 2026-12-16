@@ -70,6 +70,9 @@ export function Estrutura({ usuario, aba, onAba, veiculos, selecionado, onSeleci
             ))}
           </nav>
         )}
+        {semNavegacao && (
+          <p className="lateral__dica">Cadastre seu primeiro veículo para liberar o painel, o abastecimento e o histórico.</p>
+        )}
         <div className="lateral__usuario">
           {avatar}
           <span className="lateral__nome">{usuario.displayName ?? usuario.email}</span>

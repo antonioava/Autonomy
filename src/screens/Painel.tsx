@@ -3,13 +3,15 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { Medidor } from '../components/Medidor'
-import { calcularAutonomia, type Veiculo } from '../lib/calculo'
+import { calcularAutonomia, type Abastecimento, type Veiculo } from '../lib/calculo'
 import { atualizarKm } from '../lib/dados'
 
 type Props = {
   uid: string
   veiculo: Veiculo
+  historico: Abastecimento[]
   onAbastecer: () => void
+  onHistorico: () => void
 }
 
 const mensagens = {
@@ -19,7 +21,7 @@ const mensagens = {
   vazio: { titulo: 'Tanque no limite', texto: 'Pela conta, o combustível acabou. Abasteça agora.' },
 }
 
-export function Painel({ uid, veiculo, onAbastecer }: Props) {
+export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Props) {
   const a = calcularAutonomia(veiculo)
   const [km, setKm] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -56,6 +58,29 @@ export function Painel({ uid, veiculo, onAbastecer }: Props) {
           <span className={`selo selo--${a.situacao}`}>{msg.titulo}</span>
         </div>
         <Medidor autonomia={a} />
+        <div className={`tanque tanque--${a.situacao}`}>
+          <div className="tanque__legenda">
+            <span>Tanque</span>
+            <span>
+              {a.litrosRestantes.toLocaleString('pt-BR')} de {veiculo.tanque.toLocaleString('pt-BR')} L
+            </span>
+          </div>
+          <div className="tanque__barra" aria-hidden="true">
+            {Array.from({ length: 20 }, (_, i) => {
+              const inicio = i * 5
+              return (
+                <span
+                  key={i}
+                  className={`tanque__seg ${inicio < a.percentual ? 'tanque__seg--on' : ''} ${inicio < a.percentualReserva ? 'tanque__seg--reserva' : ''}`}
+                />
+              )
+            })}
+          </div>
+          <div className="tanque__legenda">
+            <span>Reserva: {veiculo.reserva.toLocaleString('pt-BR')} L</span>
+            <span>{Math.round(a.percentual)}%</span>
+          </div>
+        </div>
         <p className="painel__mensagem">{msg.texto}</p>
       </section>
 
@@ -66,7 +91,7 @@ export function Painel({ uid, veiculo, onAbastecer }: Props) {
           <strong className="estatistica__valor">
             {a.litrosRestantes.toLocaleString('pt-BR')} <small>L</small>
           </strong>
-          <span className="estatistica__nota">de {veiculo.tanque} L</span>
+          <span className="estatistica__nota">de {veiculo.tanque.toLocaleString('pt-BR')} L</span>
         </article>
         <article className="estatistica">
           <span className="estatistica__icone"><Icone nome="rota" /></span>
@@ -82,7 +107,7 @@ export function Painel({ uid, veiculo, onAbastecer }: Props) {
           <strong className="estatistica__valor">
             {a.kmNaReserva.toLocaleString('pt-BR')} <small>km</small>
           </strong>
-          <span className="estatistica__nota">{veiculo.reserva} L de reserva</span>
+          <span className="estatistica__nota">{veiculo.reserva.toLocaleString('pt-BR')} L de reserva</span>
         </article>
         <article className="estatistica">
           <span className="estatistica__icone"><Icone nome="velocimetro" /></span>
@@ -114,6 +139,34 @@ export function Painel({ uid, veiculo, onAbastecer }: Props) {
         <button className="botao botao--secundario botao--largo" onClick={onAbastecer}>
           <Icone nome="bomba" /> Registrar abastecimento
         </button>
+      </section>
+
+      <section className="cartao painel__recentes">
+        <div className="titulo-linha">
+          <h2 className="subtitulo">Últimos abastecimentos</h2>
+          {historico.length > 0 && (
+            <button className="link-botao" onClick={onHistorico}>Ver histórico</button>
+          )}
+        </div>
+        {historico.length === 0 ? (
+          <p className="texto-suave">Nenhum abastecimento registrado ainda.</p>
+        ) : (
+          <ul className="recentes">
+            {historico.slice(0, 4).map((h) => (
+              <li key={h.id}>
+                <span className="recentes__data">
+                  {new Date(h.data).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')}
+                </span>
+                <strong>{h.litros.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</strong>
+                <span className="texto-suave">
+                  {h.valor != null
+                    ? h.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                    : h.tanqueCheio ? 'Tanque cheio' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   )
