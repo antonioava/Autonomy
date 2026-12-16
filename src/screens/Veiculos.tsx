@@ -119,6 +119,9 @@ function FormVeiculo({
   const [salvando, setSalvando] = useState(false)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const linkPesquisa = `https://www.google.com/search?q=${encodeURIComponent(
+    `${nome.trim() || 'carro'} capacidade do tanque litros reserva consumo km/l`,
+  )}`
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
@@ -186,6 +189,15 @@ function FormVeiculo({
         onChange={(e) => setConsumo(e.target.value)}
         ajuda="Use o do computador de bordo ou o que você costuma fazer."
       />
+      <div className="aviso aviso--ajuda">
+        <Icone nome="alerta" />
+        <span>
+          <strong>Não sabe esses números?</strong> Eles estão no manual do veículo, na parte de especificações.
+          Também dá para{' '}
+          <a href={linkPesquisa} target="_blank" rel="noopener noreferrer">pesquisar na internet</a>
+          {nome.trim() ? ` por "${nome.trim()}".` : ' pelo modelo do veículo.'}
+        </span>
+      </div>
       {!veiculo && (
         <Campo
           rotulo="Quanto tem no tanque agora?"

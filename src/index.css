@@ -316,6 +316,8 @@ code { background: var(--superficie-2); padding: 0 4px; border-radius: 4px; }
 
 .aviso { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 10px; background: rgb(255 43 214 / 0.08); border: 1px solid rgb(255 43 214 / 0.35); color: #ffc7f3; font-size: 0.9rem; }
 .aviso svg { color: var(--neon-2); flex: none; }
+.aviso--ajuda { align-items: flex-start; }
+.aviso a { color: var(--neon); font-weight: 600; text-decoration: underline; }
 .aviso--forte { background: rgb(255 122 26 / 0.1); border-color: rgb(255 122 26 / 0.55); color: #ffd2b0; }
 .aviso--forte svg { color: var(--reserva); }
 .aviso--forte strong { color: #fff; }
