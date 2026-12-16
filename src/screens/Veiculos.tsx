@@ -3,7 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { calcularAutonomia, type Veiculo } from '../lib/calculo'
-import { criarVeiculo, editarVeiculo, excluirVeiculo } from '../lib/dados'
+import { criarVeiculo, editarVeiculo, excluirVeiculo, mensagemDeErro } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -119,6 +119,9 @@ function FormVeiculo({
   const [salvando, setSalvando] = useState(false)
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const linkPesquisa = `https://www.google.com/search?q=${encodeURIComponent(
+    `${nome.trim() || 'carro'} capacidade do tanque litros reserva consumo km/l`,
+  )}`
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
@@ -135,14 +138,14 @@ function FormVeiculo({
     setSalvando(true)
     try {
       if (veiculo) {
-        await editarVeiculo(uid, veiculo.id, dados)
+        await editarVeiculo(uid, veiculo, dados)
         onPronto(veiculo.id)
       } else {
         const agora = lerDecimal(litrosAgora)
         onPronto(await criarVeiculo(uid, dados, Number.isFinite(agora) ? agora : 0))
       }
-    } catch {
-      setErro('Não foi possível salvar. Tente de novo.')
+    } catch (e) {
+      setErro(mensagemDeErro(e))
       setSalvando(false)
     }
   }
@@ -150,8 +153,13 @@ function FormVeiculo({
   async function excluir() {
     if (!veiculo) return
     setSalvando(true)
-    await excluirVeiculo(uid, veiculo.id)
-    onPronto()
+    try {
+      await excluirVeiculo(uid, veiculo.id)
+      onPronto()
+    } catch (e) {
+      setErro(mensagemDeErro(e, 'Não foi possível excluir. Verifique a internet e tente de novo.'))
+      setSalvando(false)
+    }
   }
 
   return (
@@ -164,7 +172,7 @@ function FormVeiculo({
         )}
       </div>
 
-      <Campo rotulo="Nome" placeholder="Ex.: Onix prata" value={nome} onChange={(e) => setNome(e.target.value)} />
+      <Campo rotulo="Nome" placeholder="Ex.: Onix 1.0 2020" value={nome} onChange={(e) => setNome(e.target.value)} />
       <div className="grade-campos">
         <Campo rotulo="Tanque" inputMode="decimal" placeholder="44" sufixo="L" value={tanque} onChange={(e) => setTanque(e.target.value)} />
         <Campo
@@ -186,6 +194,15 @@ function FormVeiculo({
         onChange={(e) => setConsumo(e.target.value)}
         ajuda="Use o do computador de bordo ou o que você costuma fazer."
       />
+      <div className="aviso aviso--ajuda">
+        <Icone nome="alerta" />
+        <span>
+          <strong>Não sabe esses números?</strong> Eles estão no manual do veículo, na parte de especificações.
+          Também dá para{' '}
+          <a href={linkPesquisa} target="_blank" rel="noopener noreferrer">pesquisar na internet</a>
+          {nome.trim() ? ` por "${nome.trim()}".` : ' pelo modelo do veículo.'}
+        </span>
+      </div>
       {!veiculo && (
         <Campo
           rotulo="Quanto tem no tanque agora?"
