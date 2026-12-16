@@ -1,0 +1,120 @@
+import { useState, type FormEvent } from 'react'
+import { Campo } from '../components/Campo'
+import { lerDecimal } from '../lib/numero'
+import { Icone } from '../components/Icone'
+import { Medidor } from '../components/Medidor'
+import { calcularAutonomia, type Veiculo } from '../lib/calculo'
+import { atualizarKm } from '../lib/dados'
+
+type Props = {
+  uid: string
+  veiculo: Veiculo
+  onAbastecer: () => void
+}
+
+const mensagens = {
+  ok: { titulo: 'Tanque tranquilo', texto: 'Você ainda está longe da reserva.' },
+  atencao: { titulo: 'Fique de olho', texto: 'A reserva está chegando. Planeje o próximo abastecimento.' },
+  reserva: { titulo: 'Você está na reserva', texto: 'Abasteça assim que possível.' },
+  vazio: { titulo: 'Tanque no limite', texto: 'Pela conta, o combustível acabou. Abasteça agora.' },
+}
+
+export function Painel({ uid, veiculo, onAbastecer }: Props) {
+  const a = calcularAutonomia(veiculo)
+  const [km, setKm] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const msg = mensagens[a.situacao]
+
+  async function salvarKm(e: FormEvent) {
+    e.preventDefault()
+    const valor = lerDecimal(km)
+    if (!Number.isFinite(valor) || valor < 0) {
+      setErro('Digite o km que aparece no trip do painel.')
+      return
+    }
+    setErro(null)
+    setSalvando(true)
+    try {
+      await atualizarKm(uid, veiculo.id, valor)
+      setKm('')
+    } catch {
+      setErro('Não foi possível salvar. Tente de novo.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <div className="painel">
+      <section className="cartao cartao--destaque painel__medidor">
+        <div className="painel__cabeca">
+          <div>
+            <p className="sobretitulo">{veiculo.nome}</p>
+            <h1 className="titulo">Autonomia</h1>
+          </div>
+          <span className={`selo selo--${a.situacao}`}>{msg.titulo}</span>
+        </div>
+        <Medidor autonomia={a} />
+        <p className="painel__mensagem">{msg.texto}</p>
+      </section>
+
+      <section className="estatisticas">
+        <article className="estatistica">
+          <span className="estatistica__icone"><Icone nome="gota" /></span>
+          <span className="estatistica__rotulo">No tanque</span>
+          <strong className="estatistica__valor">
+            {a.litrosRestantes.toLocaleString('pt-BR')} <small>L</small>
+          </strong>
+          <span className="estatistica__nota">de {veiculo.tanque} L</span>
+        </article>
+        <article className="estatistica">
+          <span className="estatistica__icone"><Icone nome="rota" /></span>
+          <span className="estatistica__rotulo">Até a reserva</span>
+          <strong className="estatistica__valor">
+            {a.kmAteReserva.toLocaleString('pt-BR')} <small>km</small>
+          </strong>
+          <span className="estatistica__nota">{a.kmAteReserva === 0 ? 'Já entrou na reserva' : 'antes da luz acender'}</span>
+        </article>
+        <article className={`estatistica ${a.situacao === 'reserva' || a.situacao === 'vazio' ? 'estatistica--alerta' : ''}`}>
+          <span className="estatistica__icone"><Icone nome="alerta" /></span>
+          <span className="estatistica__rotulo">Só na reserva</span>
+          <strong className="estatistica__valor">
+            {a.kmNaReserva.toLocaleString('pt-BR')} <small>km</small>
+          </strong>
+          <span className="estatistica__nota">{veiculo.reserva} L de reserva</span>
+        </article>
+        <article className="estatistica">
+          <span className="estatistica__icone"><Icone nome="velocimetro" /></span>
+          <span className="estatistica__rotulo">Rodados</span>
+          <strong className="estatistica__valor">
+            {veiculo.kmTrip.toLocaleString('pt-BR')} <small>km</small>
+          </strong>
+          <span className="estatistica__nota">desde o abastecimento</span>
+        </article>
+      </section>
+
+      <section className="cartao painel__km">
+        <h2 className="subtitulo">Atualizar km do painel</h2>
+        <p className="texto-suave">Digite o que o hodômetro parcial (trip) está marcando agora.</p>
+        <form className="linha-form" onSubmit={salvarKm}>
+          <Campo
+            rotulo="Km no trip"
+            inputMode="decimal"
+            placeholder={String(veiculo.kmTrip)}
+            sufixo="km"
+            value={km}
+            onChange={(e) => setKm(e.target.value)}
+          />
+          <button className="botao" disabled={salvando}>
+            {salvando ? 'Salvando…' : 'Atualizar'}
+          </button>
+        </form>
+        {erro && <p className="erro">{erro}</p>}
+        <button className="botao botao--secundario botao--largo" onClick={onAbastecer}>
+          <Icone nome="bomba" /> Registrar abastecimento
+        </button>
+      </section>
+    </div>
+  )
+}

@@ -1,0 +1,200 @@
+import { useState, type FormEvent } from 'react'
+import { Campo } from '../components/Campo'
+import { lerDecimal } from '../lib/numero'
+import { Icone } from '../components/Icone'
+import { calcularAutonomia, type Veiculo } from '../lib/calculo'
+import { criarVeiculo, editarVeiculo, excluirVeiculo } from '../lib/dados'
+
+type Props = {
+  uid: string
+  veiculos: Veiculo[]
+  selecionado?: string
+  onSelecionar: (id: string) => void
+  primeiro?: boolean
+}
+
+type Edicao = { modo: 'novo' } | { modo: 'editar'; veiculo: Veiculo } | null
+
+export function Veiculos({ uid, veiculos, selecionado, onSelecionar, primeiro }: Props) {
+  const [edicao, setEdicao] = useState<Edicao>(primeiro ? { modo: 'novo' } : null)
+
+  if (edicao) {
+    return (
+      <FormVeiculo
+        uid={uid}
+        veiculo={edicao.modo === 'editar' ? edicao.veiculo : undefined}
+        primeiro={primeiro}
+        onPronto={(id) => {
+          setEdicao(null)
+          if (id) onSelecionar(id)
+        }}
+      />
+    )
+  }
+
+  return (
+    <div className="veiculos">
+      <div className="titulo-linha">
+        <div>
+          <p className="sobretitulo">Garagem</p>
+          <h1 className="titulo">Seus veículos</h1>
+        </div>
+        <button className="botao" onClick={() => setEdicao({ modo: 'novo' })}>
+          <Icone nome="mais" /> Adicionar
+        </button>
+      </div>
+      <div className="grade-veiculos">
+        {veiculos.map((v) => {
+          const a = calcularAutonomia(v)
+          return (
+            <article key={v.id} className={`cartao veiculo ${v.id === selecionado ? 'veiculo--ativo' : ''}`}>
+              <button className="veiculo__principal" onClick={() => onSelecionar(v.id)}>
+                <span className="veiculo__icone"><Icone nome="carro" tamanho={24} /></span>
+                <span>
+                  <strong>{v.nome}</strong>
+                  <span className="texto-suave">
+                    {v.tanque} L · reserva {v.reserva.toLocaleString('pt-BR')} L · {v.consumo.toLocaleString('pt-BR')} km/l
+                  </span>
+                </span>
+              </button>
+              <div className="barra" aria-hidden="true">
+                <span className={`barra__nivel barra__nivel--${a.situacao}`} style={{ width: `${a.percentual}%` }} />
+              </div>
+              <div className="veiculo__rodape">
+                <span><strong>{a.kmRestantes}</strong> km restantes</span>
+                <button className="botao-icone" aria-label={`Editar ${v.nome}`} onClick={() => setEdicao({ modo: 'editar', veiculo: v })}>
+                  <Icone nome="editar" />
+                </button>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function FormVeiculo({
+  uid,
+  veiculo,
+  primeiro,
+  onPronto,
+}: {
+  uid: string
+  veiculo?: Veiculo
+  primeiro?: boolean
+  onPronto: (id?: string) => void
+}) {
+  const [nome, setNome] = useState(veiculo?.nome ?? '')
+  const [tanque, setTanque] = useState(veiculo ? String(veiculo.tanque) : '')
+  const [reserva, setReserva] = useState(veiculo ? String(veiculo.reserva) : '')
+  const [consumo, setConsumo] = useState(veiculo ? String(veiculo.consumo).replace('.', ',') : '')
+  const [litrosAgora, setLitrosAgora] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    const dados = {
+      nome: nome.trim() || 'Meu veículo',
+      tanque: lerDecimal(tanque),
+      reserva: lerDecimal(reserva),
+      consumo: lerDecimal(consumo),
+    }
+    if (!(dados.tanque > 0)) return setErro('Informe a capacidade do tanque.')
+    if (!(dados.reserva >= 0) || dados.reserva >= dados.tanque) return setErro('A reserva precisa ser menor que o tanque.')
+    if (!(dados.consumo > 0)) return setErro('Informe quantos km o veículo faz por litro.')
+    setErro(null)
+    setSalvando(true)
+    try {
+      if (veiculo) {
+        await editarVeiculo(uid, veiculo.id, dados)
+        onPronto(veiculo.id)
+      } else {
+        const agora = lerDecimal(litrosAgora)
+        onPronto(await criarVeiculo(uid, dados, Number.isFinite(agora) ? agora : 0))
+      }
+    } catch {
+      setErro('Não foi possível salvar. Tente de novo.')
+      setSalvando(false)
+    }
+  }
+
+  async function excluir() {
+    if (!veiculo) return
+    setSalvando(true)
+    await excluirVeiculo(uid, veiculo.id)
+    onPronto()
+  }
+
+  return (
+    <form className="cartao formulario formulario--estreito" onSubmit={salvar}>
+      <div>
+        <p className="sobretitulo">{primeiro ? 'Bem-vindo' : 'Garagem'}</p>
+        <h1 className="titulo">{veiculo ? 'Editar veículo' : primeiro ? 'Cadastre seu veículo' : 'Novo veículo'}</h1>
+        {primeiro && (
+          <p className="texto-suave">Com esses dados o app calcula quantos km ainda dá para rodar.</p>
+        )}
+      </div>
+
+      <Campo rotulo="Nome" placeholder="Ex.: Onix prata" value={nome} onChange={(e) => setNome(e.target.value)} />
+      <div className="grade-campos">
+        <Campo rotulo="Tanque" inputMode="decimal" placeholder="44" sufixo="L" value={tanque} onChange={(e) => setTanque(e.target.value)} />
+        <Campo
+          rotulo="Reserva"
+          inputMode="decimal"
+          placeholder="7"
+          sufixo="L"
+          value={reserva}
+          onChange={(e) => setReserva(e.target.value)}
+          ajuda="Litros quando a luz acende. Está no manual."
+        />
+      </div>
+      <Campo
+        rotulo="Consumo médio"
+        inputMode="decimal"
+        placeholder="11,5"
+        sufixo="km/l"
+        value={consumo}
+        onChange={(e) => setConsumo(e.target.value)}
+        ajuda="Use o do computador de bordo ou o que você costuma fazer."
+      />
+      {!veiculo && (
+        <Campo
+          rotulo="Quanto tem no tanque agora?"
+          inputMode="decimal"
+          placeholder="0"
+          sufixo="L"
+          value={litrosAgora}
+          onChange={(e) => setLitrosAgora(e.target.value)}
+          ajuda="Pode deixar em branco e registrar um abastecimento em seguida."
+        />
+      )}
+
+      {erro && <p className="erro">{erro}</p>}
+
+      <div className="acoes">
+        {veiculo &&
+          (confirmarExclusao ? (
+            <button type="button" className="botao botao--perigo" onClick={excluir} disabled={salvando}>
+              Confirmar exclusão
+            </button>
+          ) : (
+            <button type="button" className="botao botao--fantasma botao--perigo-texto" onClick={() => setConfirmarExclusao(true)}>
+              <Icone nome="lixo" /> Excluir
+            </button>
+          ))}
+        <span className="acoes__espaco" />
+        {!primeiro && (
+          <button type="button" className="botao botao--fantasma" onClick={() => onPronto()}>
+            Cancelar
+          </button>
+        )}
+        <button className="botao" disabled={salvando}>
+          {salvando ? 'Salvando…' : veiculo ? 'Salvar' : 'Cadastrar veículo'}
+        </button>
+      </div>
+    </form>
+  )
+}
