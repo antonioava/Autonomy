@@ -316,6 +316,10 @@ code { background: var(--superficie-2); padding: 0 4px; border-radius: 4px; }
 
 .aviso { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 10px; background: rgb(255 43 214 / 0.08); border: 1px solid rgb(255 43 214 / 0.35); color: #ffc7f3; font-size: 0.9rem; }
 .aviso svg { color: var(--neon-2); flex: none; }
+.aviso--forte { background: rgb(255 122 26 / 0.1); border-color: rgb(255 122 26 / 0.55); color: #ffd2b0; }
+.aviso--forte svg { color: var(--reserva); }
+.aviso--forte strong { color: #fff; }
+.painel__km--lembrete { border-color: rgb(255 122 26 / 0.55); box-shadow: 0 0 28px rgb(255 122 26 / 0.18); }
 .acoes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
 .acoes__espaco { flex: 1; }
 @media (max-width: 520px) { .acoes > .botao { flex: 1 1 140px; } .acoes__espaco { display: none; } }

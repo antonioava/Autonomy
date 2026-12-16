@@ -3,7 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { Medidor } from '../components/Medidor'
-import { calcularAutonomia, type Abastecimento, type Veiculo } from '../lib/calculo'
+import { calcularAutonomia, diasSemTrip, type Abastecimento, type Veiculo } from '../lib/calculo'
 import { atualizarKm } from '../lib/dados'
 
 type Props = {
@@ -27,6 +27,8 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const msg = mensagens[a.situacao]
+  const dias = diasSemTrip(veiculo)
+  const tripVelho = dias !== null && dias >= 1
 
   async function salvarKm(e: FormEvent) {
     e.preventDefault()
@@ -119,9 +121,19 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
         </article>
       </section>
 
-      <section className="cartao painel__km">
+      <section className={`cartao painel__km ${tripVelho ? 'painel__km--lembrete' : ''}`}>
         <h2 className="subtitulo">Atualizar km do painel</h2>
-        <p className="texto-suave">Digite o que o hodômetro parcial (trip) está marcando agora.</p>
+        {tripVelho ? (
+          <div className="aviso aviso--forte" role="status">
+            <Icone nome="alerta" />
+            <span>
+              Última atualização do trip há <strong>{dias === 1 ? '1 dia' : `${dias} dias`}</strong>. Os km restantes
+              podem estar acima do real. Atualize para a conta ficar certa.
+            </span>
+          </div>
+        ) : (
+          <p className="texto-suave">Digite o que o hodômetro parcial (trip) está marcando agora.</p>
+        )}
         <form className="linha-form" onSubmit={salvarKm}>
           <Campo
             rotulo="Km no trip"

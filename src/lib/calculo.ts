@@ -12,6 +12,17 @@ export type Veiculo = {
   /** Km marcados no trip desde o último abastecimento */
   kmTrip: number
   atualizadoEm?: number
+  /** Quando o km do trip foi informado pela última vez (ms) */
+  tripEm?: number
+}
+
+const DIA = 24 * 60 * 60 * 1000
+
+/** Dias desde a última vez que o km do trip foi informado (null se não se sabe) */
+export function diasSemTrip(v: Pick<Veiculo, 'tripEm' | 'atualizadoEm'>, agora = Date.now()): number | null {
+  const quando = v.tripEm || v.atualizadoEm
+  if (!quando) return null
+  return Math.max(0, Math.floor((agora - quando) / DIA))
 }
 
 export type Abastecimento = {

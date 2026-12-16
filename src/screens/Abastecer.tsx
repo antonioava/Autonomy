@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
-import { aplicarAbastecimento, litrosPorValor, litrosRestantes, type Veiculo } from '../lib/calculo'
+import { aplicarAbastecimento, diasSemTrip, litrosPorValor, litrosRestantes, type Veiculo } from '../lib/calculo'
 import { registrarAbastecimento } from '../lib/dados'
 
 type Props = {
@@ -32,6 +32,7 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
       ? Number.isFinite(valorN) && Number.isFinite(precoN) ? litrosPorValor(valorN, precoN) : 0
       : Math.max(0, lerDecimal(litrosTexto) || 0)
 
+  const dias = diasSemTrip(veiculo)
   const tripN = lerDecimal(tripTexto)
   const tripValido = tripTexto.trim() !== '' && Number.isFinite(tripN) && tripN >= veiculo.kmTrip
   // Usa o km digitado agora, para não calcular com um trip desatualizado
@@ -79,6 +80,13 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
           <p className="sobretitulo">{veiculo.nome}</p>
           <h1 className="titulo">Novo abastecimento</h1>
         </div>
+
+        {dias !== null && dias >= 1 && (
+          <div className="aviso aviso--forte" role="status">
+            <Icone nome="alerta" />
+            <span>O trip não é atualizado há <strong>{dias === 1 ? '1 dia' : `${dias} dias`}</strong>. Confira o painel do carro antes de digitar o km.</span>
+          </div>
+        )}
 
         <div className="alternador" role="tablist" aria-label="Como informar o abastecimento">
           <button type="button" role="tab" aria-selected={modo === 'valor'} onClick={() => setModo('valor')}>
