@@ -14,6 +14,8 @@ export type Veiculo = {
   atualizadoEm?: number
   /** Quando o km do trip foi informado pela última vez (ms) */
   tripEm?: number
+  /** Sobe a cada abastecimento; serve para detectar dado velho entre aparelhos */
+  ciclo?: number
 }
 
 const DIA = 24 * 60 * 60 * 1000

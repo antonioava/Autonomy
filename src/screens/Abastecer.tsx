@@ -3,7 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { aplicarAbastecimento, conferirTrip, diasSemTrip, litrosPorValor, litrosRestantes, type Veiculo } from '../lib/calculo'
-import { registrarAbastecimento } from '../lib/dados'
+import { mensagemDeErro, registrarAbastecimento } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -25,6 +25,9 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
   const [erro, setErro] = useState<string | null>(null)
   const [kmTexto, setKmTexto] = useState('')
   const [avisoVisto, setAvisoVisto] = useState(false)
+  // Ciclo do veículo quando esta tela abriu: muda se outro aparelho registrar um abastecimento
+  const [ciclo, setCiclo] = useState(() => veiculo.ciclo ?? 0)
+  const abasteceuEmOutroAparelho = (veiculo.ciclo ?? 0) !== ciclo
 
   // O km do trip é obrigatório: sem ele, a conta de quanto havia no tanque fica errada
   const kmN = lerDecimal(kmTexto)
@@ -67,7 +70,7 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
     setErro(null)
     setSalvando(true)
     try {
-      await registrarAbastecimento(uid, veiculo, {
+      await registrarAbastecimento(uid, veiculo.id, ciclo, {
         kmTrip: kmN,
         litros,
         valor: modo === 'valor' && Number.isFinite(valorN) ? valorN : null,
@@ -75,8 +78,8 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
         tanqueCheio,
       })
       onConcluir()
-    } catch {
-      setErro('Não foi possível salvar. Verifique a internet e tente de novo.')
+    } catch (e) {
+      setErro(mensagemDeErro(e, 'Não foi possível salvar. Verifique a internet e tente de novo.'))
       setSalvando(false)
     }
   }
@@ -88,6 +91,27 @@ export function Abastecer({ uid, veiculo, onConcluir }: Props) {
           <p className="sobretitulo">{veiculo.nome}</p>
           <h1 className="titulo">Novo abastecimento</h1>
         </div>
+
+        {abasteceuEmOutroAparelho && (
+          <div className="aviso aviso--forte" role="alert">
+            <Icone nome="alerta" />
+            <span>
+              Um abastecimento acabou de ser registrado em outro aparelho e o trip foi zerado. Confira o histórico para
+              não lançar duas vezes.{' '}
+              <button
+                type="button"
+                className="link-botao"
+                onClick={() => {
+                  setCiclo(veiculo.ciclo ?? 0)
+                  setKmTexto('')
+                  setErro(null)
+                }}
+              >
+                É outro abastecimento, continuar
+              </button>
+            </span>
+          </div>
+        )}
 
         {dias !== null && dias >= 1 && (
           <div className="aviso aviso--forte" role="status">

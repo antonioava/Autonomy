@@ -3,7 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { calcularAutonomia, type Veiculo } from '../lib/calculo'
-import { criarVeiculo, editarVeiculo, excluirVeiculo } from '../lib/dados'
+import { criarVeiculo, editarVeiculo, excluirVeiculo, mensagemDeErro } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -160,8 +160,8 @@ function FormVeiculo({
         const agora = lerDecimal(litrosAgora)
         onPronto(await criarVeiculo(uid, dados, Number.isFinite(agora) ? agora : 0))
       }
-    } catch {
-      setErro('Não foi possível salvar. Tente de novo.')
+    } catch (e) {
+      setErro(mensagemDeErro(e, 'Não foi possível salvar. Tente de novo.'))
       setSalvando(false)
     }
   }

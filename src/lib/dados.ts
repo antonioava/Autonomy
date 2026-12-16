@@ -8,9 +8,8 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
-  updateDoc,
-  writeBatch,
   type DocumentData,
 } from 'firebase/firestore'
 import { db } from '../firebase'
@@ -34,6 +33,7 @@ function paraVeiculo(id: string, d: DocumentData): Veiculo {
     kmTrip: num(d.kmTrip),
     atualizadoEm: ms(d.atualizadoEm),
     tripEm: ms(d.tripEm),
+    ciclo: num(d.ciclo),
   }
 }
 
@@ -91,6 +91,7 @@ export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora
     ...dados,
     litrosBase: Math.min(dados.tanque, Math.max(0, litrosAgora)),
     kmTrip: 0,
+    ciclo: 0,
     tripEm: serverTimestamp(),
     criadoEm: serverTimestamp(),
     atualizadoEm: serverTimestamp(),
@@ -98,44 +99,95 @@ export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora
   return ref.id
 }
 
+/*
+  Uso em mais de um aparelho (celular + computador, por exemplo).
+
+  Cada veículo tem um contador `ciclo`, que sobe a cada abastecimento. A tela guarda o ciclo
+  que o usuário estava vendo quando começou a digitar. Na hora de salvar, uma transação lê o
+  veículo direto do servidor e:
+  - recalcula tudo a partir do dado atual (nunca do que estava em memória no aparelho);
+  - recusa o km ou o abastecimento se, nesse meio tempo, outro aparelho já registrou um
+    abastecimento (o trip foi zerado e o número digitado é de antes);
+  - recusa se o veículo foi excluído em outro aparelho.
+  A transação é refeita sozinha pelo Firestore se dois aparelhos salvarem no mesmo instante.
+*/
+
+/** Erro com mensagem pronta para mostrar ao usuário */
+export class Conflito extends Error {}
+
+const MSG_EXCLUIDO = 'Esse veículo foi excluído em outro aparelho.'
+const MSG_ABASTECEU =
+  'Um abastecimento foi registrado em outro aparelho e o trip foi zerado. Confira o painel e o histórico antes de continuar.'
+
+/** Mensagem para mostrar quando salvar falha */
+export function mensagemDeErro(e: unknown, padrao: string): string {
+  if (e instanceof Conflito) return e.message
+  const codigo = (e as { code?: string } | null)?.code
+  if (codigo === 'unavailable' || codigo === 'failed-precondition') {
+    return 'Sem conexão com o servidor. Verifique a internet e tente de novo.'
+  }
+  return padrao
+}
+
 export async function editarVeiculo(uid: string, vid: string, dados: DadosVeiculo) {
-  await updateDoc(doc(veiculosRef(uid), vid), { ...dados, atualizadoEm: serverTimestamp() })
+  const ref = doc(veiculosRef(uid), vid)
+  await runTransaction(db!, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new Conflito(MSG_EXCLUIDO)
+    // Se o tanque diminuiu, não pode sobrar mais combustível do que cabe nele
+    const litrosBase = Math.min(dados.tanque, num(snap.data().litrosBase))
+    tx.update(ref, { ...dados, litrosBase, atualizadoEm: serverTimestamp() })
+  })
 }
 
 export async function excluirVeiculo(uid: string, vid: string) {
   await deleteDoc(doc(veiculosRef(uid), vid))
 }
 
-export async function atualizarKm(uid: string, vid: string, kmTrip: number) {
-  await updateDoc(doc(veiculosRef(uid), vid), {
-    kmTrip: Math.max(0, kmTrip),
-    tripEm: serverTimestamp(),
-    atualizadoEm: serverTimestamp(),
+/** `ciclo` é o do veículo que o usuário via quando digitou o km */
+export async function atualizarKm(uid: string, vid: string, kmTrip: number, ciclo: number) {
+  const ref = doc(veiculosRef(uid), vid)
+  await runTransaction(db!, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new Conflito(MSG_EXCLUIDO)
+    if (num(snap.data().ciclo) !== ciclo) throw new Conflito(MSG_ABASTECEU)
+    tx.update(ref, { kmTrip: Math.max(0, kmTrip), tripEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
   })
 }
 
-/** `kmTrip` é o que o trip marcava na hora de abastecer, antes de zerar */
+/**
+ * `kmTrip` é o que o trip marcava na hora de abastecer, antes de zerar.
+ * `ciclo` é o do veículo quando a tela de abastecer foi aberta.
+ */
 export async function registrarAbastecimento(
   uid: string,
-  veiculo: Veiculo,
+  vid: string,
+  ciclo: number,
   { kmTrip, ...dados }: { kmTrip: number; litros: number; valor: number | null; preco: number | null; tanqueCheio: boolean },
 ) {
-  const v = { ...veiculo, kmTrip }
-  const { litrosAntes, litrosDepois } = aplicarAbastecimento(v, dados.litros, dados.tanqueCheio)
-  const lote = writeBatch(db!)
-  lote.set(doc(abastecimentosRef(uid, v.id)), {
-    ...dados,
-    data: serverTimestamp(),
-    kmRodados: v.kmTrip,
-    litrosAntes,
-    litrosDepois,
+  const ref = doc(veiculosRef(uid), vid)
+  const novo = doc(abastecimentosRef(uid, vid))
+  return runTransaction(db!, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new Conflito(MSG_EXCLUIDO)
+    const atual = paraVeiculo(vid, snap.data())
+    const cicloAtual = atual.ciclo ?? 0
+    if (cicloAtual !== ciclo) throw new Conflito(MSG_ABASTECEU)
+    if (kmTrip + 0.5 < atual.kmTrip) {
+      throw new Conflito(
+        `O trip foi atualizado em outro aparelho para ${atual.kmTrip.toLocaleString('pt-BR')} km. ` +
+          'Confira o número no painel do carro e digite de novo.',
+      )
+    }
+    const { litrosAntes, litrosDepois } = aplicarAbastecimento({ ...atual, kmTrip }, dados.litros, dados.tanqueCheio)
+    tx.set(novo, { ...dados, data: serverTimestamp(), kmRodados: kmTrip, litrosAntes, litrosDepois })
+    tx.update(ref, {
+      litrosBase: litrosDepois,
+      kmTrip: 0,
+      ciclo: cicloAtual + 1,
+      tripEm: serverTimestamp(),
+      atualizadoEm: serverTimestamp(),
+    })
+    return litrosDepois
   })
-  lote.update(doc(veiculosRef(uid), v.id), {
-    litrosBase: litrosDepois,
-    kmTrip: 0,
-    tripEm: serverTimestamp(),
-    atualizadoEm: serverTimestamp(),
-  })
-  await lote.commit()
-  return litrosDepois
 }

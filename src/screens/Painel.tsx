@@ -4,7 +4,7 @@ import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { Medidor } from '../components/Medidor'
 import { calcularAutonomia, diasSemTrip, type Abastecimento, type Veiculo } from '../lib/calculo'
-import { atualizarKm } from '../lib/dados'
+import { atualizarKm, Conflito, mensagemDeErro } from '../lib/dados'
 
 type Props = {
   uid: string
@@ -26,6 +26,9 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
   const [km, setKm] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  // Ciclo do veículo quando o usuário começou a digitar: se outro aparelho abastecer
+  // nesse meio tempo, o km digitado é de antes de zerar e não pode ser salvo
+  const [cicloKm, setCicloKm] = useState<number | null>(null)
   const msg = mensagens[a.situacao]
   const dias = diasSemTrip(veiculo)
   const tripVelho = dias !== null && dias >= 1
@@ -40,10 +43,15 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
     setErro(null)
     setSalvando(true)
     try {
-      await atualizarKm(uid, veiculo.id, valor)
+      await atualizarKm(uid, veiculo.id, valor, cicloKm ?? veiculo.ciclo ?? 0)
       setKm('')
-    } catch {
-      setErro('Não foi possível salvar. Tente de novo.')
+      setCicloKm(null)
+    } catch (e) {
+      if (e instanceof Conflito) {
+        setKm('')
+        setCicloKm(null)
+      }
+      setErro(mensagemDeErro(e, 'Não foi possível salvar. Tente de novo.'))
     } finally {
       setSalvando(false)
     }
@@ -134,7 +142,10 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
             placeholder={String(veiculo.kmTrip)}
             sufixo="km"
             value={km}
-            onChange={(e) => setKm(e.target.value)}
+            onChange={(e) => {
+              setKm(e.target.value)
+              if (cicloKm === null) setCicloKm(veiculo.ciclo ?? 0)
+            }}
           />
           <button className="botao" disabled={salvando}>
             {salvando ? 'Salvando…' : 'Atualizar'}
