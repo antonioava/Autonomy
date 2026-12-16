@@ -100,6 +100,25 @@ export function Veiculos({ uid, veiculos, selecionado, onSelecionar, primeiro }:
   )
 }
 
+/** Ajuda para quem não sabe um dado do carro: onde procurar e uma pesquisa pronta */
+function NaoSei({ nome, pesquisa, onde }: { nome: string; pesquisa: string; onde: string }) {
+  const modelo = nome.trim()
+  const link = `https://www.google.com/search?q=${encodeURIComponent(`${modelo} ${pesquisa}`)}`
+  return (
+    <details className="nao-sei">
+      <summary>Não sei esse dado</summary>
+      <p>{onde}</p>
+      {modelo ? (
+        <a href={link} target="_blank" rel="noopener noreferrer">
+          Pesquisar “{modelo} {pesquisa}” na internet ↗
+        </a>
+      ) : (
+        <p className="texto-suave">Preencha o nome com modelo e ano (ex.: Onix 1.0 2020) para eu montar a pesquisa.</p>
+      )}
+    </details>
+  )
+}
+
 function FormVeiculo({
   uid,
   veiculo,
@@ -164,9 +183,29 @@ function FormVeiculo({
         )}
       </div>
 
-      <Campo rotulo="Nome" placeholder="Ex.: Onix prata" value={nome} onChange={(e) => setNome(e.target.value)} />
+      <Campo
+        rotulo="Nome"
+        placeholder="Ex.: Onix 1.0 2020"
+        value={nome}
+        onChange={(e) => setNome(e.target.value)}
+        ajuda="Modelo, motor e ano. Ajuda a pesquisar os dados abaixo se você não souber."
+      />
       <div className="grade-campos">
-        <Campo rotulo="Tanque" inputMode="decimal" placeholder="44" sufixo="L" value={tanque} onChange={(e) => setTanque(e.target.value)} />
+        <Campo
+          rotulo="Tanque"
+          inputMode="decimal"
+          placeholder="44"
+          sufixo="L"
+          value={tanque}
+          onChange={(e) => setTanque(e.target.value)}
+          ajuda={
+            <NaoSei
+              nome={nome}
+              pesquisa="capacidade do tanque em litros"
+              onde="Está no manual do proprietário, na parte de especificações técnicas, ou no site da montadora."
+            />
+          }
+        />
         <Campo
           rotulo="Reserva"
           inputMode="decimal"
@@ -174,7 +213,16 @@ function FormVeiculo({
           sufixo="L"
           value={reserva}
           onChange={(e) => setReserva(e.target.value)}
-          ajuda="Litros quando a luz acende. Está no manual."
+          ajuda={
+            <>
+              Litros que sobram quando a luz acende.
+              <NaoSei
+                nome={nome}
+                pesquisa="quantos litros tem a reserva"
+                onde="Procure no manual por “reserva” ou “luz de combustível”. Se não achar, muitos carros ficam entre 10% e 15% do tanque."
+              />
+            </>
+          }
         />
       </div>
       <Campo
@@ -184,7 +232,16 @@ function FormVeiculo({
         sufixo="km/l"
         value={consumo}
         onChange={(e) => setConsumo(e.target.value)}
-        ajuda="Use o do computador de bordo ou o que você costuma fazer."
+        ajuda={
+          <>
+            Use o do computador de bordo ou o que você costuma fazer.
+            <NaoSei
+              nome={nome}
+              pesquisa="consumo km/l cidade estrada Inmetro"
+              onde="Veja o computador de bordo, a etiqueta do Inmetro (PBEV) ou pesquise. Depois de dois abastecimentos de tanque cheio, o histórico mostra o seu consumo real, e você pode corrigir aqui."
+            />
+          </>
+        }
       />
       {!veiculo && (
         <Campo

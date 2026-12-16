@@ -353,6 +353,13 @@ code { background: var(--superficie-2); padding: 0 4px; border-radius: 4px; }
 .aviso--forte svg { color: var(--nitro); flex: none; }
 .aviso--forte strong { color: #fff; }
 .painel__km--lembrete { border-color: rgb(255 122 26 / 0.55); box-shadow: 0 0 28px rgb(255 122 26 / 0.18), var(--sombra); }
+.nao-sei { margin-top: 2px; }
+.nao-sei summary { display: inline-block; cursor: pointer; color: var(--ciano); font-weight: 700; list-style: none; }
+.nao-sei summary::-webkit-details-marker { display: none; }
+.nao-sei summary::before { content: '?'; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; border: 1px solid var(--ciano); font-size: 0.7rem; }
+.nao-sei[open] { display: grid; gap: 6px; padding: 10px 12px; margin-top: 6px; border-radius: 8px; background: rgb(34 228 255 / 0.06); border: 1px solid rgb(34 228 255 / 0.2); color: var(--texto); }
+.nao-sei a { color: var(--neon-forte); font-weight: 700; text-decoration: none; }
+.nao-sei a:hover { text-decoration: underline; }
 .campo__alerta { color: var(--atencao); font-weight: 600; }
 .campo__caixa:has(input[aria-invalid='true']) { border-color: var(--perigo); box-shadow: 0 0 0 3px rgb(255 59 79 / 0.15); }
 .acoes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
