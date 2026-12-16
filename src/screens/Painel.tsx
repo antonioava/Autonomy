@@ -66,8 +66,15 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
             </span>
           </div>
           <div className="tanque__barra" aria-hidden="true">
-            <span className="tanque__nivel" style={{ width: `${a.percentual}%` }} />
-            <span className="tanque__marca" style={{ left: `${a.percentualReserva}%` }} />
+            {Array.from({ length: 20 }, (_, i) => {
+              const inicio = i * 5
+              return (
+                <span
+                  key={i}
+                  className={`tanque__seg ${inicio < a.percentual ? 'tanque__seg--on' : ''} ${inicio < a.percentualReserva ? 'tanque__seg--reserva' : ''}`}
+                />
+              )
+            })}
           </div>
           <div className="tanque__legenda">
             <span>Reserva: {veiculo.reserva.toLocaleString('pt-BR')} L</span>
