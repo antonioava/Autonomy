@@ -26,7 +26,7 @@ O site é publicado automaticamente em **https://antonioava.github.io/Autonomy/*
 Configuração (uma vez):
 
 1. No GitHub, em **Settings > Pages**, escolha **Source: GitHub Actions**.
-2. Em **Settings > Secrets and variables > Actions > Variables**, crie as variáveis `VITE_FIREBASE_*` com os mesmos valores do `.env.local`.
+2. Em **Settings > Secrets and variables > Actions > Variables**, crie a variável `FIREBASE_CONFIG` e cole nela o bloco `firebaseConfig` inteiro do console do Firebase (ou crie as variáveis `VITE_FIREBASE_*` separadas).
 3. No Firebase, em **Authentication > Configurações > Domínios autorizados**, adicione `antonioava.github.io`.
 4. Para publicar as regras do Firestore, cole o conteúdo de `firestore.rules` em **Firestore Database > Regras** (ou use `firebase deploy --only firestore:rules`).
 
