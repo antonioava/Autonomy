@@ -4,6 +4,7 @@ import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { calcularAutonomia, type Veiculo } from '../lib/calculo'
 import { tipoDe } from '../lib/manutencao'
+import { carros, detectarModelo, motos } from '../lib/catalogo'
 import { criarVeiculo, editarVeiculo, excluirVeiculo, mensagemDeErro } from '../lib/dados'
 
 type Props = {
@@ -115,6 +116,11 @@ function FormVeiculo({
   const [nome, setNome] = useState(veiculo?.nome ?? '')
   const [tipo, setTipo] = useState<'moto' | 'carro'>(veiculo ? tipoDe(veiculo) : 'moto')
   const [odometro, setOdometro] = useState('')
+  /** '' = automático pelo nome */
+  const [modelo, setModelo] = useState(veiculo?.modelo ?? '')
+  const lista = tipo === 'moto' ? motos : carros
+  const marcas = [...new Set(lista.map((m) => m.marca))]
+  const detectado = detectarModelo(nome, tipo)
   const [tanque, setTanque] = useState(veiculo ? String(veiculo.tanque) : '')
   const [reserva, setReserva] = useState(veiculo ? String(veiculo.reserva) : '')
   const [consumo, setConsumo] = useState(veiculo ? String(veiculo.consumo).replace('.', ',') : '')
@@ -134,6 +140,7 @@ function FormVeiculo({
       tanque: lerDecimal(tanque),
       reserva: lerDecimal(reserva),
       consumo: lerDecimal(consumo),
+      modelo: lista.some((m) => m.id === modelo) ? modelo : '',
     }
     if (!(dados.tanque > 0)) return setErro('Informe a capacidade do tanque.')
     if (!(dados.reserva >= 0) || dados.reserva >= dados.tanque) return setErro('A reserva precisa ser menor que o tanque.')
@@ -186,6 +193,24 @@ function FormVeiculo({
         </button>
       </div>
       <Campo rotulo="Nome" placeholder={tipo === 'moto' ? 'Ex.: CB 300F Twister 2024' : 'Ex.: Onix 1.0 2020'} value={nome} onChange={(e) => setNome(e.target.value)} />
+      <label className="campo">
+        <span className="campo__rotulo">Modelo do holograma</span>
+        <span className="campo__caixa">
+          <select value={lista.some((m) => m.id === modelo) ? modelo : ''} onChange={(e) => setModelo(e.target.value)}>
+            <option value="">Automático{detectado ? ` (${detectado.marca} ${detectado.nome})` : ' pelo nome'}</option>
+            {marcas.map((marca) => (
+              <optgroup key={marca} label={marca}>
+                {lista
+                  .filter((m) => m.marca === marca)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>{m.nome}</option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </span>
+        <span className="campo__ajuda">É o desenho 3D que aparece na aba Manutenção. Dá para trocar lá também.</span>
+      </label>
       <div className="grade-campos">
         <Campo rotulo="Tanque" inputMode="decimal" placeholder="44" sufixo="L" value={tanque} onChange={(e) => setTanque(e.target.value)} />
         <Campo
