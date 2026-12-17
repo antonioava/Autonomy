@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import * as THREE from 'three'
-import { coresEstado, type Peca, type SituacaoPeca, type TipoVeiculo } from '../lib/manutencao'
-import { montarFoto, montarModelo, type Modelo } from './modelos3d'
+import { coresEstado, type Peca, type SituacaoPeca } from '../lib/manutencao'
+import { modeloPorId, PADRAO_MOTO } from '../lib/catalogo'
+import { montarModelo, type Modelo } from './modelos3d'
 
 type Props = {
-  tipo: TipoVeiculo
-  /** Nome do veículo, usado para escolher o estilo do modelo 3D */
-  nome?: string
-  /** Foto já sem fundo: quando existe, o holograma é feito a partir dela */
-  foto?: HTMLCanvasElement | null
+  /** Id do modelo do catálogo */
+  modelo: string
+  onTrocarModelo?: () => void
   pecas: SituacaoPeca[]
   selecionada: Peca | null
   onSelecionar: (p: Peca) => void
@@ -21,7 +20,7 @@ const DIREITA: Peca[] = ['pneus', 'freios', 'suspensao']
 /** Largura a partir da qual os cartões aparecem em volta do holograma */
 const LARGURA_MAPA = 760
 
-export default function Holograma({ tipo, nome = '', foto = null, pecas, selecionada, onSelecionar, textoCartao }: Props) {
+export default function Holograma({ modelo: idModelo, onTrocarModelo, pecas, selecionada, onSelecionar, textoCartao }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const linhasRef = useRef<Map<Peca, SVGPolylineElement>>(new Map())
@@ -37,8 +36,9 @@ export default function Holograma({ tipo, nome = '', foto = null, pecas, selecio
   useLayoutEffect(() => {
     selecionarRef.current = onSelecionar
   })
+  const info = modeloPorId(idModelo) ?? modeloPorId(PADRAO_MOTO)!
 
-  // Cena 3D: monta uma vez por tipo de veículo
+  // Cena 3D: monta de novo quando o modelo muda
   useEffect(() => {
     const caixa = caixaRef.current!
     const canvas = canvasRef.current!
@@ -57,14 +57,12 @@ export default function Holograma({ tipo, nome = '', foto = null, pecas, selecio
     const cena = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50)
     const alvo = new THREE.Vector3(0, 0.62, 0)
-    const modelo = foto ? montarFoto(foto) : montarModelo(tipo, nome)
-    const limite = modelo.limiteGiro
+    const modelo = montarModelo(info)
     modeloRef.current = modelo
     cena.add(modelo.raiz)
 
     // Giro com inércia, estilo lobby de jogo
-    let yaw = limite ? -0.35 : -0.6
-    let fase = -0.5
+    let yaw = -0.6
     let pitch = 0.22
     let vel = 0
     let arrastando = false
@@ -124,7 +122,6 @@ export default function Holograma({ tipo, nome = '', foto = null, pecas, selecio
       ultimoY = e.clientY
       vel = dx * 0.009
       yaw += vel
-      if (limite) yaw = THREE.MathUtils.clamp(yaw, -limite, limite)
       if (e.pointerType === 'mouse') pitch = THREE.MathUtils.clamp(pitch + dy * 0.004, -0.05, 0.75)
       ultimoToque = performance.now()
       if (Math.abs(e.clientX - inicioX) > 6) setMexeu(true)
@@ -175,26 +172,9 @@ export default function Holograma({ tipo, nome = '', foto = null, pecas, selecio
 
       if (!arrastando) {
         const parado = performance.now() - ultimoToque > 2500
-        if (limite) {
-          // Foto: balança de um lado para o outro em vez de dar a volta
-          if (parado && !reduzido) {
-            fase += dt * 0.35
-            yaw = THREE.MathUtils.lerp(yaw, Math.sin(fase) * limite * 0.7, 0.03)
-            vel = 0
-          } else {
-            vel *= 0.94
-            yaw += vel * (dt * 60)
-            if (Math.abs(yaw) > limite) {
-              yaw = Math.sign(yaw) * limite
-              vel = 0
-            }
-            fase = Math.asin(THREE.MathUtils.clamp(yaw / (limite * 0.7), -1, 1))
-          }
-        } else {
-          const auto = reduzido ? 0 : 0.0035
-          vel = parado ? THREE.MathUtils.lerp(vel, auto, 0.02) : vel * 0.94
-          yaw += vel * (dt * 60)
-        }
+        const auto = reduzido ? 0 : 0.0035
+        vel = parado ? THREE.MathUtils.lerp(vel, auto, 0.02) : vel * 0.94
+        yaw += vel * (dt * 60)
       }
       modelo.raiz.rotation.y = yaw
       const d = distancia * zoom
@@ -247,14 +227,15 @@ export default function Holograma({ tipo, nome = '', foto = null, pecas, selecio
       relogio.dispose()
       renderer.dispose()
     }
-  }, [tipo, nome, foto])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info.id])
 
   // Cores das peças conforme a situação da manutenção
   useEffect(() => {
     const m = modeloRef.current
     if (!m) return
     for (const p of pecas) m.pintar(p.peca, coresEstado[p.estado], p.estado === 'vencido', selecionada === null || selecionada === p.peca)
-  }, [pecas, selecionada, tipo, nome, foto])
+  }, [pecas, selecionada, info.id])
 
   const lado = (lista: Peca[]) =>
     lista
@@ -284,6 +265,19 @@ export default function Holograma({ tipo, nome = '', foto = null, pecas, selecio
 
   return (
     <>
+    <div className="holo-hud">
+      <div className="holo-hud__id">
+        <span className="holo-hud__marca">{info.marca}</span>
+        <strong className="holo-hud__nome">{info.nome}</strong>
+        <span className="holo-hud__spec">{info.cc}</span>
+      </div>
+      {onTrocarModelo && (
+        <button className="holo-hud__trocar" onClick={onTrocarModelo}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3" /></svg>
+          Trocar<span>&nbsp;modelo</span>
+        </button>
+      )}
+    </div>
     <div ref={caixaRef} className={`holograma ${largo ? 'holograma--largo' : ''}`}>
       <div className="holograma__base" aria-hidden="true" />
       <canvas ref={canvasRef} className="holograma__canvas" aria-label="Holograma 3D do veículo. Arraste para girar." />

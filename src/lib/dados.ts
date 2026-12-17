@@ -16,17 +16,16 @@ import {
   type DocumentReference,
   type Transaction,
   updateDoc,
-  setDoc,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { aplicarAbastecimento, type Abastecimento, type Veiculo } from './calculo'
 import type { Documentos, Intervalo, Servico } from './manutencao'
-import type { FotoSalva } from './foto'
 
 const veiculosRef = (uid: string) => collection(db!, 'usuarios', uid, 'veiculos')
 const abastecimentosRef = (uid: string, vid: string) =>
   collection(db!, 'usuarios', uid, 'veiculos', vid, 'abastecimentos')
 const servicosRef = (uid: string, vid: string) => collection(db!, 'usuarios', uid, 'veiculos', vid, 'servicos')
+// Foto antiga do holograma (recurso removido); só é apagada junto com o veículo
 const fotoRef = (uid: string, vid: string) => doc(db!, 'usuarios', uid, 'veiculos', vid, 'extras', 'foto')
 const numOuNulo = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
@@ -46,6 +45,7 @@ function paraVeiculo(id: string, d: DocumentData): Veiculo {
     tripEm: ms(d.tripEm),
     versao: num(d.versao),
     tipo: d.tipo === 'moto' || d.tipo === 'carro' ? d.tipo : undefined,
+    modelo: typeof d.modelo === 'string' ? d.modelo : undefined,
     odometro: numOuNulo(d.odometro),
     intervalos: lerIntervalos(d.intervalos),
     documentos: {
@@ -136,7 +136,7 @@ export function useServicos(uid: string, vid: string | undefined) {
   return estado.vid === vid ? estado.lista : []
 }
 
-export type DadosVeiculo = Pick<Veiculo, 'nome' | 'tanque' | 'reserva' | 'consumo'> & { tipo: 'moto' | 'carro' }
+export type DadosVeiculo = Pick<Veiculo, 'nome' | 'tanque' | 'reserva' | 'consumo'> & { tipo: 'moto' | 'carro'; modelo?: string }
 
 /**
  * O veículo mudou em outro aparelho (ou aba) depois que esta tela carregou.
@@ -283,31 +283,7 @@ export async function excluirServico(uid: string, vid: string, sid: string) {
   await deleteDoc(doc(servicosRef(uid, vid), sid))
 }
 
-/** Foto do veículo (fica num documento à parte para não pesar a lista de veículos) */
-export function useFoto(uid: string, vid: string | undefined) {
-  const [estado, setEstado] = useState<{ vid?: string; foto: FotoSalva | null; carregou: boolean }>({ foto: null, carregou: false })
-  useEffect(() => {
-    if (!vid) return
-    return onSnapshot(
-      fotoRef(uid, vid),
-      (snap) => {
-        const d = snap.data()
-        setEstado({
-          vid,
-          carregou: true,
-          foto: d && typeof d.dados === 'string' ? { dados: d.dados, frente: d.frente === 'esq' ? 'esq' : 'dir' } : null,
-        })
-      },
-      () => setEstado({ vid, foto: null, carregou: true }),
-    )
-  }, [uid, vid])
-  return estado.vid === vid ? estado : { foto: null, carregou: false }
-}
-
-export async function salvarFoto(uid: string, vid: string, foto: FotoSalva) {
-  await setDoc(fotoRef(uid, vid), { ...foto, atualizadoEm: serverTimestamp() })
-}
-
-export async function removerFoto(uid: string, vid: string) {
-  await deleteDoc(fotoRef(uid, vid))
+/** Modelo do holograma escolhido no catálogo */
+export async function salvarModelo(uid: string, vid: string, modelo: string) {
+  await updateDoc(doc(veiculosRef(uid), vid), { modelo, atualizadoEm: serverTimestamp() })
 }

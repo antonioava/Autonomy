@@ -17,6 +17,8 @@ export type Veiculo = {
   /** Aumenta a cada gravação; usado para detectar edição em outro aparelho */
   versao?: number
   tipo?: 'moto' | 'carro'
+  /** Modelo do catálogo usado no holograma (id de lib/catalogo) */
+  modelo?: string
   /** Km do hodômetro total quando o trip foi zerado pela última vez (null = não informado) */
   odometro?: number | null
   /** Intervalos de manutenção personalizados, por item */
