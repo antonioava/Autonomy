@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Peca, TipoVeiculo } from '../lib/manutencao'
+import { estiloMoto, montarMoto } from './modeloMoto'
 
 /**
  * Modelos 3D feitos só com formas simples (sem arquivos externos),
@@ -14,6 +15,8 @@ export type Modelo = {
   clicaveis: THREE.Object3D[]
   meiaAltura: number
   meiaLargura: number
+  /** Giro máximo para cada lado (radianos). Sem valor, gira a volta inteira. */
+  limiteGiro?: number
   animar: (t: number) => void
   pintar: (peca: Peca, cor: string, pulsar: boolean, destaque: boolean) => void
   descartar: () => void
@@ -81,18 +84,21 @@ function criarMaterial(cor: string, forca = 1): Material {
   }
 }
 
-type Construtor = {
+export type Construtor = {
   add: (
     peca: Peca | 'base',
     geo: THREE.BufferGeometry,
     pos?: [number, number, number],
     rot?: [number, number, number],
     escala?: [number, number, number],
+    anguloBordas?: number,
   ) => THREE.Mesh
   tubo: (peca: Peca | 'base', de: [number, number, number], ate: [number, number, number], raio: number) => void
+  /** Grupo onde ficam as peças do veículo */
+  grupo: THREE.Group
 }
 
-function iniciar() {
+export function iniciar() {
   const raiz = new THREE.Group()
   const veiculo = new THREE.Group()
   raiz.add(veiculo)
@@ -110,13 +116,14 @@ function iniciar() {
   }
 
   const c: Construtor = {
-    add(peca, geo, pos = [0, 0, 0], rot = [0, 0, 0], escala = [1, 1, 1]) {
+    grupo: veiculo,
+    add(peca, geo, pos = [0, 0, 0], rot = [0, 0, 0], escala = [1, 1, 1], anguloBordas = 25) {
       const m = mat(peca)
       const malha = new THREE.Mesh(geo, m.preench)
       malha.position.set(...pos)
       malha.rotation.set(...rot)
       malha.scale.set(...escala)
-      const bordas = new THREE.EdgesGeometry(geo, 25)
+      const bordas = new THREE.EdgesGeometry(geo, anguloBordas)
       geometrias.push(geo, bordas)
       malha.add(new THREE.LineSegments(bordas, m.linha))
       if (peca !== 'base') {
@@ -274,100 +281,6 @@ function roda(c: Construtor, x: number, r: number, z: number, peca: Peca, largur
   c.add(peca, new THREE.BoxGeometry(0.08, 0.1, 0.05), [x + r * 0.35, r + r * 0.32, z + (z >= 0 ? 0.09 : -0.09)])
 }
 
-function moto(): Modelo {
-  const { raiz, c, clicaveis, animar, pintar, descartar } = iniciar()
-  const r = 0.33
-  const fx = 0.78
-  const tx = -0.72
-
-  // Rodas, freios
-  roda(c, fx, r, 0, 'freios')
-  roda(c, tx, r, 0, 'freios')
-
-  // Suspensão: garfo dianteiro e amortecedor traseiro
-  c.tubo('suspensao', [fx, r, 0.08], [0.55, 1.02, 0.08], 0.03)
-  c.tubo('suspensao', [fx, r, -0.08], [0.55, 1.02, -0.08], 0.03)
-  c.tubo('suspensao', [-0.28, 0.5, 0.07], [-0.12, 0.86, 0.07], 0.035)
-  c.add('suspensao', new THREE.TorusGeometry(0.045, 0.01, 6, 16), [-0.2, 0.68, 0.07], [Math.PI / 2, 0, 0.4])
-
-  // Motor
-  c.add('motor', new THREE.BoxGeometry(0.42, 0.3, 0.26), [0.05, 0.5, 0])
-  c.add('motor', new THREE.BoxGeometry(0.2, 0.26, 0.22), [0.17, 0.74, 0], [0, 0, -0.35])
-  for (let i = 0; i < 4; i++) {
-    c.add('motor', new THREE.BoxGeometry(0.26, 0.012, 0.28), [0.2 - i * 0.012, 0.66 + i * 0.05, 0], [0, 0, -0.35])
-  }
-  // Escapamento
-  c.tubo('motor', [0.24, 0.62, 0.1], [0.28, 0.38, 0.16], 0.03)
-  c.tubo('motor', [0.28, 0.38, 0.16], [-0.3, 0.36, 0.16], 0.03)
-  c.add('motor', new THREE.CylinderGeometry(0.065, 0.055, 0.42, 14), [-0.5, 0.46, 0.17], [0, 0, Math.PI / 2 - 0.3])
-
-  // Corrente e coroa/pinhão
-  c.add('corrente', new THREE.CylinderGeometry(0.15, 0.15, 0.015, 24), [tx, r, -0.1], [Math.PI / 2, 0, 0])
-  c.add('corrente', new THREE.CylinderGeometry(0.06, 0.06, 0.015, 16), [-0.08, 0.46, -0.1], [Math.PI / 2, 0, 0])
-  const curva = new THREE.CatmullRomCurve3(
-    [
-      new THREE.Vector3(-0.08, 0.52, -0.1),
-      new THREE.Vector3(-0.4, 0.52, -0.1),
-      new THREE.Vector3(tx, r + 0.15, -0.1),
-      new THREE.Vector3(tx - 0.15, r, -0.1),
-      new THREE.Vector3(tx, r - 0.15, -0.1),
-      new THREE.Vector3(-0.4, 0.38, -0.1),
-      new THREE.Vector3(-0.08, 0.4, -0.1),
-      new THREE.Vector3(-0.02, 0.46, -0.1),
-    ],
-    true,
-  )
-  c.add('corrente', new THREE.TubeGeometry(curva, 80, 0.012, 6, true))
-
-  // Balança traseira
-  c.tubo('base', [tx, r, 0.09], [-0.12, 0.46, 0.09], 0.025)
-  c.tubo('base', [tx, r, -0.09], [-0.12, 0.46, -0.09], 0.025)
-
-  // Quadro
-  c.tubo('base', [0.55, 1.0, 0], [0.05, 0.66, 0], 0.03)
-  c.tubo('base', [0.55, 0.98, 0], [-0.15, 0.88, 0], 0.03)
-  c.tubo('base', [-0.15, 0.88, 0], [-0.75, 0.96, 0], 0.025)
-  c.tubo('base', [-0.15, 0.88, 0], [-0.12, 0.46, 0], 0.03)
-
-  // Tanque, banco, rabeta
-  c.add('base', new THREE.SphereGeometry(1, 20, 12), [0.2, 1.02, 0], [0, 0, -0.12], [0.34, 0.15, 0.19])
-  c.add('base', new THREE.CapsuleGeometry(0.08, 0.5, 4, 12), [-0.32, 0.98, 0], [0, 0, Math.PI / 2 + 0.08], [1, 1, 1.4])
-  c.add('base', new THREE.ConeGeometry(0.1, 0.3, 12), [-0.72, 1.02, 0], [0, 0, Math.PI / 2 + 0.15])
-
-  // Para-lamas
-  c.add('base', new THREE.TorusGeometry(r + 0.07, 0.016, 6, 24, Math.PI * 0.55), [fx, r, 0], [0, 0, Math.PI * 0.22])
-  c.add('base', new THREE.TorusGeometry(r + 0.07, 0.016, 6, 24, Math.PI * 0.4), [tx, r, 0], [0, 0, Math.PI * 0.42])
-  // Carenagem lateral
-  c.add('base', new THREE.BoxGeometry(0.34, 0.16, 0.2), [-0.5, 0.88, 0], [0, 0, 0.12])
-
-  // Guidão, painel e farol
-  c.tubo('base', [0.52, 1.14, -0.34], [0.52, 1.14, 0.34], 0.018)
-  c.tubo('base', [0.55, 1.02, 0], [0.52, 1.14, 0], 0.025)
-  c.add('bateria', new THREE.SphereGeometry(0.09, 16, 10), [0.66, 1.0, 0], [0, 0, 0], [0.7, 1, 1])
-  c.add('bateria', new THREE.BoxGeometry(0.06, 0.06, 0.12), [0.5, 1.2, 0])
-  // Bateria embaixo do banco
-  c.add('bateria', new THREE.BoxGeometry(0.16, 0.12, 0.12), [-0.3, 0.78, 0])
-  c.add('bateria', new THREE.BoxGeometry(0.06, 0.04, 0.04), [-0.75, 0.92, 0.06])
-
-  return {
-    raiz,
-    ancoras: new Map<Peca, THREE.Vector3>([
-      ['motor', new THREE.Vector3(0.05, 0.5, 0.13)],
-      ['corrente', new THREE.Vector3(-0.4, 0.45, -0.1)],
-      ['bateria', new THREE.Vector3(-0.3, 0.78, 0.06)],
-      ['pneus', new THREE.Vector3(fx + r * 0.75, r + r * 0.6, 0)],
-      ['freios', new THREE.Vector3(fx, r, 0.07)],
-      ['suspensao', new THREE.Vector3(0.66, 0.68, 0.08)],
-    ]),
-    clicaveis,
-    meiaAltura: 0.75,
-    meiaLargura: 1.25,
-    animar,
-    pintar,
-    descartar,
-  }
-}
-
 function carro(): Modelo {
   const { raiz, c, clicaveis, animar, pintar, descartar } = iniciar()
   const r = 0.22
@@ -428,6 +341,121 @@ function carro(): Modelo {
   }
 }
 
-export function montarModelo(tipo: TipoVeiculo): Modelo {
-  return tipo === 'moto' ? moto() : carro()
+export function montarModelo(tipo: TipoVeiculo, nome = ''): Modelo {
+  return tipo === 'moto' ? montarMoto(estiloMoto(nome)) : carro()
+}
+
+const vertFoto = /* glsl */ `
+  varying vec2 vUv;
+  varying float vAltura;
+  void main() {
+    vUv = uv;
+    vec4 mundo = modelMatrix * vec4(position, 1.0);
+    vAltura = mundo.y;
+    gl_Position = projectionMatrix * viewMatrix * mundo;
+  }
+`
+
+const fragFoto = /* glsl */ `
+  uniform sampler2D uMapa;
+  uniform vec2 uTexel;
+  uniform float uTempo;
+  uniform float uCamada;
+  uniform float uSoBordas;
+  varying vec2 vUv;
+  varying float vAltura;
+  float lum(vec2 p) { vec4 t = texture2D(uMapa, p); return dot(t.rgb, vec3(0.3, 0.59, 0.11)) * t.a; }
+  void main() {
+    vec4 t = texture2D(uMapa, vUv);
+    float l = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+    float tl = lum(vUv + uTexel * vec2(-1.0, 1.0)), tc = lum(vUv + uTexel * vec2(0.0, 1.0)), tr = lum(vUv + uTexel * vec2(1.0, 1.0));
+    float ml = lum(vUv + uTexel * vec2(-1.0, 0.0)), mr = lum(vUv + uTexel * vec2(1.0, 0.0));
+    float bl = lum(vUv + uTexel * vec2(-1.0, -1.0)), bc = lum(vUv + uTexel * vec2(0.0, -1.0)), br = lum(vUv + uTexel * vec2(1.0, -1.0));
+    float gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+    float gy = -bl - 2.0 * bc - br + tl + 2.0 * tc + tr;
+    float borda = clamp(length(vec2(gx, gy)) * 1.6, 0.0, 1.0);
+    float varredura = smoothstep(0.7, 1.0, sin(vAltura * 90.0 - uTempo * 5.0) * 0.5 + 0.5);
+    float onda = smoothstep(0.0, 0.06, 0.06 - abs(fract(vAltura * 0.6 - uTempo * 0.35) - 0.5));
+    vec3 neon = vec3(0.13, 0.89, 1.0);
+    float corpo = (0.34 + l * 0.6) * (1.0 - uSoBordas);
+    vec3 cor = neon * (corpo + borda * 2.2) + vec3(1.0) * borda * 0.6 + neon * onda * 0.8;
+    float a = t.a * (corpo + borda * 1.8 + varredura * 0.12 + onda * 0.6) * uCamada;
+    gl_FragColor = vec4(cor, clamp(a, 0.0, 1.0));
+  }
+`
+
+/** Holograma feito a partir da foto da moto (já sem fundo e com a frente para a direita) */
+export function montarFoto(foto: HTMLCanvasElement): Modelo {
+  const base = iniciar()
+  const { c } = base
+  const textura = new THREE.CanvasTexture(foto)
+  textura.colorSpace = THREE.SRGBColorSpace
+  textura.anisotropy = 4
+  const proporcao = foto.height / foto.width
+  const largura = proporcao > 0.75 ? 1.65 / proporcao : 2.2
+  const altura = largura * proporcao
+  const y0 = 0.06
+  const plano = new THREE.PlaneGeometry(largura, altura)
+  const materiais: THREE.ShaderMaterial[] = []
+  for (const [z, camada, soBordas] of [
+    [-0.09, 0.32, 1],
+    [-0.045, 0.45, 1],
+    [0, 1, 0],
+    [0.045, 0.3, 1],
+  ] as const) {
+    const m = new THREE.ShaderMaterial({
+      vertexShader: vertFoto,
+      fragmentShader: fragFoto,
+      uniforms: {
+        uMapa: { value: textura },
+        uTexel: { value: new THREE.Vector2(1 / foto.width, 1 / foto.height) },
+        uTempo: { value: 0 },
+        uCamada: { value: camada },
+        uSoBordas: { value: soBordas },
+      },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    })
+    materiais.push(m)
+    const malha = new THREE.Mesh(plano, m)
+    malha.position.set(0, y0 + altura / 2, z)
+    c.grupo.add(malha)
+  }
+
+  // Pontos de cada peça, em fração da largura/altura da moto (frente à direita)
+  const pos = (u: number, v: number, z = 0.06) => new THREE.Vector3((u - 0.5) * largura, y0 + v * altura, z)
+  const ancoras = new Map<Peca, THREE.Vector3>([
+    ['motor', pos(0.5, 0.32)],
+    ['corrente', pos(0.3, 0.24)],
+    ['bateria', pos(0.4, 0.58)],
+    ['pneus', pos(0.84, 0.08)],
+    ['freios', pos(0.17, 0.2)],
+    ['suspensao', pos(0.76, 0.5)],
+  ])
+  for (const [peca, p] of ancoras) {
+    c.add(peca, new THREE.TorusGeometry(0.06, 0.008, 6, 28), [p.x, p.y, p.z])
+    c.add(peca, new THREE.SphereGeometry(0.022, 12, 8), [p.x, p.y, p.z])
+  }
+
+  return {
+    raiz: base.raiz,
+    ancoras,
+    clicaveis: base.clicaveis,
+    meiaAltura: Math.max(0.75, (altura + y0) / 2 + 0.05),
+    meiaLargura: largura / 2 + 0.1,
+    limiteGiro: 0.75,
+    animar(t) {
+      base.animar(t)
+      for (const m of materiais) m.uniforms.uTempo.value = t
+    },
+    pintar: base.pintar,
+    descartar() {
+      base.descartar()
+      plano.dispose()
+      textura.dispose()
+      for (const m of materiais) m.dispose()
+    },
+  }
 }

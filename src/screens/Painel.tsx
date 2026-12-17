@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
-import { Medidor } from '../components/Medidor'
-import { calcularAutonomia, diasSemTrip, type Abastecimento, type Veiculo } from '../lib/calculo'
+import { PainelDigital } from '../components/PainelDigital'
+import { calcularAutonomia, consumoReal, diasSemTrip, type Abastecimento, type Veiculo } from '../lib/calculo'
 import { atualizarKm, mensagemDeErro } from '../lib/dados'
-import { textoPrazo, type SituacaoItem } from '../lib/manutencao'
+import { hodometroAtual, textoPrazo, type SituacaoItem } from '../lib/manutencao'
 
 type Props = {
   uid: string
@@ -16,6 +16,8 @@ type Props = {
   /** Itens de manutenção vencidos ou chegando, do mais urgente ao menos */
   avisos?: SituacaoItem[]
   onManutencao?: () => void
+  /** Nome de quem está usando, para a saudação do painel */
+  nomeUsuario?: string
 }
 
 const mensagens = {
@@ -25,7 +27,7 @@ const mensagens = {
   vazio: { titulo: 'Tanque no limite', texto: 'Pela conta, o combustível acabou. Abasteça agora.' },
 }
 
-export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico, avisos = [], onManutencao }: Props) {
+export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico, avisos = [], onManutencao, nomeUsuario }: Props) {
   const a = calcularAutonomia(veiculo)
   const [km, setKm] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -79,29 +81,21 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico, avis
           </div>
           <span className={`selo selo--${a.situacao}`}>{msg.titulo}</span>
         </div>
-        <Medidor autonomia={a} />
-        <div className={`tanque tanque--${a.situacao}`}>
-          <div className="tanque__legenda">
-            <span>Tanque</span>
-            <span>
-              {a.litrosRestantes.toLocaleString('pt-BR')} de {veiculo.tanque.toLocaleString('pt-BR')} L
-            </span>
-          </div>
-          <div className="tanque__barra" aria-hidden="true">
-            {Array.from({ length: 20 }, (_, i) => {
-              const inicio = i * 5
-              return (
-                <span
-                  key={i}
-                  className={`tanque__seg ${inicio < a.percentual ? 'tanque__seg--on' : ''} ${inicio < a.percentualReserva ? 'tanque__seg--reserva' : ''}`}
-                />
-              )
-            })}
-          </div>
-          <div className="tanque__legenda">
-            <span>Reserva: {veiculo.reserva.toLocaleString('pt-BR')} L</span>
-            <span>{Math.round(a.percentual)}%</span>
-          </div>
+        <PainelDigital
+          autonomia={a}
+          odometro={hodometroAtual(veiculo)}
+          kmTrip={veiculo.kmTrip}
+          consumo={veiculo.consumo}
+          consumoReal={consumoReal(historico)}
+          manutencao={avisos.some((x) => x.estado === 'vencido') ? 'vencido' : avisos.length ? 'perto' : 'ok'}
+          tripVelho={tripVelho}
+          nome={nomeUsuario}
+        />
+        <div className="tanque__legenda">
+          <span>
+            Tanque {a.litrosRestantes.toLocaleString('pt-BR')} de {veiculo.tanque.toLocaleString('pt-BR')} L
+          </span>
+          <span>Reserva {veiculo.reserva.toLocaleString('pt-BR')} L</span>
         </div>
         <p className="painel__mensagem">{msg.texto}</p>
       </section>

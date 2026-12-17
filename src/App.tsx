@@ -89,7 +89,7 @@ function AreaLogada({ usuario, onSair }: { usuario: User; onSair: () => void }) 
       {semVeiculo || !veiculo ? (
         <Veiculos uid={uid} veiculos={veiculos} onSelecionar={selecionar} primeiro />
       ) : aba === 'painel' ? (
-        <Painel key={veiculo.id} uid={uid} veiculo={veiculo} historico={historico} onAbastecer={() => setAba('abastecer')} onHistorico={() => setAba('historico')} avisos={avisos} onManutencao={() => setAba('manutencao')} />
+        <Painel key={veiculo.id} uid={uid} veiculo={veiculo} historico={historico} onAbastecer={() => setAba('abastecer')} onHistorico={() => setAba('historico')} avisos={avisos} onManutencao={() => setAba('manutencao')} nomeUsuario={usuario.displayName ?? undefined} />
       ) : aba === 'abastecer' ? (
         <Abastecer key={veiculo.id} uid={uid} veiculo={veiculo} onConcluir={() => setAba('painel')} />
       ) : aba === 'manutencao' ? (
