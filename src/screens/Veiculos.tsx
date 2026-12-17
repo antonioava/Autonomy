@@ -3,6 +3,7 @@ import { Campo } from '../components/Campo'
 import { lerDecimal } from '../lib/numero'
 import { Icone } from '../components/Icone'
 import { calcularAutonomia, type Veiculo } from '../lib/calculo'
+import { tipoDe } from '../lib/manutencao'
 import { criarVeiculo, editarVeiculo, excluirVeiculo, mensagemDeErro } from '../lib/dados'
 
 type Props = {
@@ -75,7 +76,7 @@ export function Veiculos({ uid, veiculos, selecionado, onSelecionar, primeiro }:
           return (
             <article key={v.id} className={`cartao veiculo ${v.id === selecionado ? 'veiculo--ativo' : ''}`}>
               <button className="veiculo__principal" onClick={() => onSelecionar(v.id)}>
-                <span className="veiculo__icone"><Icone nome="carro" tamanho={24} /></span>
+                <span className="veiculo__icone"><Icone nome={tipoDe(v) === 'moto' ? 'moto' : 'carro'} tamanho={24} /></span>
                 <span>
                   <strong>{v.nome}</strong>
                   <span className="texto-suave">
@@ -112,6 +113,8 @@ function FormVeiculo({
   onPronto: (id?: string) => void
 }) {
   const [nome, setNome] = useState(veiculo?.nome ?? '')
+  const [tipo, setTipo] = useState<'moto' | 'carro'>(veiculo ? tipoDe(veiculo) : 'moto')
+  const [odometro, setOdometro] = useState('')
   const [tanque, setTanque] = useState(veiculo ? String(veiculo.tanque) : '')
   const [reserva, setReserva] = useState(veiculo ? String(veiculo.reserva) : '')
   const [consumo, setConsumo] = useState(veiculo ? String(veiculo.consumo).replace('.', ',') : '')
@@ -120,12 +123,13 @@ function FormVeiculo({
   const [confirmarExclusao, setConfirmarExclusao] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const linkPesquisa = `https://www.google.com/search?q=${encodeURIComponent(
-    `${nome.trim() || 'carro'} capacidade do tanque litros reserva consumo km/l`,
+    `${nome.trim() || tipo} capacidade do tanque litros reserva consumo km/l`,
   )}`
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
     const dados = {
+      tipo,
       nome: nome.trim() || 'Meu veículo',
       tanque: lerDecimal(tanque),
       reserva: lerDecimal(reserva),
@@ -142,7 +146,8 @@ function FormVeiculo({
         onPronto(veiculo.id)
       } else {
         const agora = lerDecimal(litrosAgora)
-        onPronto(await criarVeiculo(uid, dados, Number.isFinite(agora) ? agora : 0))
+        const odo = lerDecimal(odometro)
+        onPronto(await criarVeiculo(uid, dados, Number.isFinite(agora) ? agora : 0, Number.isFinite(odo) && odo >= 0 ? odo : null))
       }
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -172,7 +177,15 @@ function FormVeiculo({
         )}
       </div>
 
-      <Campo rotulo="Nome" placeholder="Ex.: Onix 1.0 2020" value={nome} onChange={(e) => setNome(e.target.value)} />
+      <div className="alternador" role="tablist" aria-label="Tipo de veículo">
+        <button type="button" role="tab" aria-selected={tipo === 'moto'} onClick={() => setTipo('moto')}>
+          <Icone nome="moto" /> Moto
+        </button>
+        <button type="button" role="tab" aria-selected={tipo === 'carro'} onClick={() => setTipo('carro')}>
+          <Icone nome="carro" /> Carro
+        </button>
+      </div>
+      <Campo rotulo="Nome" placeholder={tipo === 'moto' ? 'Ex.: CB 300F Twister 2024' : 'Ex.: Onix 1.0 2020'} value={nome} onChange={(e) => setNome(e.target.value)} />
       <div className="grade-campos">
         <Campo rotulo="Tanque" inputMode="decimal" placeholder="44" sufixo="L" value={tanque} onChange={(e) => setTanque(e.target.value)} />
         <Campo
@@ -212,6 +225,17 @@ function FormVeiculo({
           value={litrosAgora}
           onChange={(e) => setLitrosAgora(e.target.value)}
           ajuda="Pode deixar em branco e registrar um abastecimento em seguida."
+        />
+      )}
+      {!veiculo && (
+        <Campo
+          rotulo="Km total no painel (hodômetro)"
+          inputMode="numeric"
+          placeholder="Ex.: 12500"
+          sufixo="km"
+          value={odometro}
+          onChange={(e) => setOdometro(e.target.value)}
+          ajuda="Usado nos lembretes de manutenção por km. Dá para informar depois."
         />
       )}
 

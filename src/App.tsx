@@ -3,11 +3,13 @@ import type { User } from 'firebase/auth'
 import { Estrutura, type Aba } from './components/Estrutura'
 import { firebaseConfigurado } from './firebase'
 import { useAuth } from './hooks/useAuth'
-import { useAbastecimentos, useVeiculos } from './lib/dados'
+import { useAbastecimentos, useServicos, useVeiculos } from './lib/dados'
+import { porUrgencia, situacoes } from './lib/manutencao'
 import { Abastecer } from './screens/Abastecer'
 import { ConfigPendente } from './screens/ConfigPendente'
 import { Historico } from './screens/Historico'
 import { Login } from './screens/Login'
+import { Manutencao } from './screens/Manutencao'
 import { Painel } from './screens/Painel'
 import { Veiculos } from './screens/Veiculos'
 
@@ -46,6 +48,8 @@ function AreaLogada({ usuario, onSair }: { usuario: User; onSair: () => void }) 
 
   const veiculo = veiculos.find((v) => v.id === selecionado) ?? veiculos[0]
   const historico = useAbastecimentos(uid, veiculo?.id)
+  const servicos = useServicos(uid, veiculo?.id)
+  const avisos = veiculo ? situacoes(veiculo, servicos).filter((s) => s.estado === 'vencido' || s.estado === 'perto').sort(porUrgencia) : []
 
   useEffect(() => {
     if (!veiculo) return
@@ -79,14 +83,17 @@ function AreaLogada({ usuario, onSair }: { usuario: User; onSair: () => void }) 
       onSelecionar={selecionar}
       onSair={onSair}
       semNavegacao={semVeiculo}
+      alertas={avisos.length}
     >
       {erro && <p className="erro">{erro}</p>}
       {semVeiculo || !veiculo ? (
         <Veiculos uid={uid} veiculos={veiculos} onSelecionar={selecionar} primeiro />
       ) : aba === 'painel' ? (
-        <Painel key={veiculo.id} uid={uid} veiculo={veiculo} historico={historico} onAbastecer={() => setAba('abastecer')} onHistorico={() => setAba('historico')} />
+        <Painel key={veiculo.id} uid={uid} veiculo={veiculo} historico={historico} onAbastecer={() => setAba('abastecer')} onHistorico={() => setAba('historico')} avisos={avisos} onManutencao={() => setAba('manutencao')} />
       ) : aba === 'abastecer' ? (
         <Abastecer key={veiculo.id} uid={uid} veiculo={veiculo} onConcluir={() => setAba('painel')} />
+      ) : aba === 'manutencao' ? (
+        <Manutencao key={veiculo.id} uid={uid} veiculo={veiculo} servicos={servicos} abastecimentos={historico} />
       ) : aba === 'historico' ? (
         <Historico veiculo={veiculo} lista={historico} />
       ) : (

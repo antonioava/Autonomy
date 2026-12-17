@@ -13,6 +13,10 @@ const caminhos = {
   alerta: 'M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   x: 'M6 6l12 12M18 6 6 18',
   check: 'M5 12l5 5L20 7',
+  chave: 'M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5z',
+  moto: 'M5.5 17.5a3 3 0 1 0 0-.01M18.5 17.5a3 3 0 1 0 0-.01M5.5 17.5 9 11h5l2.5 6.5M14 11l-1.5-4H10M16.5 9H19l-.5 8.5M9 11 7.5 8H5',
+  documento: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+  calendario: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
 } as const
 
 export type NomeIcone = keyof typeof caminhos
