@@ -35,3 +35,9 @@ Depois de publicado, no celular abra o site e use **Adicionar à tela inicial** 
 ## Dados
 
 Tudo fica em `usuarios/{uid}/...` no Firestore, e as regras em `firestore.rules` só deixam cada pessoa ver os próprios dados.
+
+## Manutenção
+
+A aba **Manutenção** guarda o histórico de serviços (`usuarios/{uid}/veiculos/{id}/servicos`) e avisa quando um item está chegando (80% do intervalo) ou vencido, pelo que vier primeiro: km ou tempo. O km total vem do hodômetro informado uma vez (campo `odometro` do veículo) somado ao que o trip marca; a cada abastecimento o trip zerado é somado ao hodômetro.
+
+O holograma 3D usa `three` e só é baixado quando a aba é aberta.

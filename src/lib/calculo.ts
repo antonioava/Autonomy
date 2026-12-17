@@ -16,6 +16,13 @@ export type Veiculo = {
   tripEm?: number
   /** Aumenta a cada gravação; usado para detectar edição em outro aparelho */
   versao?: number
+  tipo?: 'moto' | 'carro'
+  /** Km do hodômetro total quando o trip foi zerado pela última vez (null = não informado) */
+  odometro?: number | null
+  /** Intervalos de manutenção personalizados, por item */
+  intervalos?: Record<string, { km: number | null; dias: number | null }>
+  /** Vencimento dos documentos (ms) */
+  documentos?: { ipva: number | null; licenciamento: number | null; seguro: number | null }
 }
 
 const DIA = 24 * 60 * 60 * 1000

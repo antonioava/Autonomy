@@ -5,6 +5,7 @@ import { Icone } from '../components/Icone'
 import { Medidor } from '../components/Medidor'
 import { calcularAutonomia, diasSemTrip, type Abastecimento, type Veiculo } from '../lib/calculo'
 import { atualizarKm, mensagemDeErro } from '../lib/dados'
+import { textoPrazo, type SituacaoItem } from '../lib/manutencao'
 
 type Props = {
   uid: string
@@ -12,6 +13,9 @@ type Props = {
   historico: Abastecimento[]
   onAbastecer: () => void
   onHistorico: () => void
+  /** Itens de manutenção vencidos ou chegando, do mais urgente ao menos */
+  avisos?: SituacaoItem[]
+  onManutencao?: () => void
 }
 
 const mensagens = {
@@ -21,7 +25,7 @@ const mensagens = {
   vazio: { titulo: 'Tanque no limite', texto: 'Pela conta, o combustível acabou. Abasteça agora.' },
 }
 
-export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Props) {
+export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico, avisos = [], onManutencao }: Props) {
   const a = calcularAutonomia(veiculo)
   const [km, setKm] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -50,7 +54,23 @@ export function Painel({ uid, veiculo, historico, onAbastecer, onHistorico }: Pr
   }
 
   return (
-    <div className="painel">
+    <div className={`painel ${avisos.length ? 'painel--com-aviso' : ''}`}>
+      {avisos.length > 0 && (
+        <button className={`painel__manut painel__manut--${avisos[0].estado}`} onClick={onManutencao}>
+          <span className="painel__manut-icone"><Icone nome="chave" /></span>
+          <span className="painel__manut-texto">
+            <strong>
+              {avisos[0].item.nome}: {textoPrazo(avisos[0]).toLowerCase()}
+            </strong>
+            <span>
+              {avisos.length > 1
+                ? `E mais ${avisos.length - 1} ${avisos.length - 1 === 1 ? 'item precisa' : 'itens precisam'} de atenção na manutenção.`
+                : 'Toque para ver a manutenção.'}
+            </span>
+          </span>
+          <span className="link-botao">Ver</span>
+        </button>
+      )}
       <section className="cartao cartao--destaque painel__medidor">
         <div className="painel__cabeca">
           <div>

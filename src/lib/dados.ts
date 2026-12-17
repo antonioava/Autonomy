@@ -15,13 +15,17 @@ import {
   type DocumentData,
   type DocumentReference,
   type Transaction,
+  updateDoc,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { aplicarAbastecimento, type Abastecimento, type Veiculo } from './calculo'
+import type { Documentos, Intervalo, Servico } from './manutencao'
 
 const veiculosRef = (uid: string) => collection(db!, 'usuarios', uid, 'veiculos')
 const abastecimentosRef = (uid: string, vid: string) =>
   collection(db!, 'usuarios', uid, 'veiculos', vid, 'abastecimentos')
+const servicosRef = (uid: string, vid: string) => collection(db!, 'usuarios', uid, 'veiculos', vid, 'servicos')
+const numOuNulo = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 const num = (v: unknown, padrao = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : padrao)
 const ms = (v: unknown) => (v && typeof v === 'object' && 'toMillis' in v ? (v as { toMillis(): number }).toMillis() : num(v))
@@ -38,6 +42,36 @@ function paraVeiculo(id: string, d: DocumentData): Veiculo {
     atualizadoEm: ms(d.atualizadoEm),
     tripEm: ms(d.tripEm),
     versao: num(d.versao),
+    tipo: d.tipo === 'moto' || d.tipo === 'carro' ? d.tipo : undefined,
+    odometro: numOuNulo(d.odometro),
+    intervalos: lerIntervalos(d.intervalos),
+    documentos: {
+      ipva: numOuNulo(d.documentos?.ipva),
+      licenciamento: numOuNulo(d.documentos?.licenciamento),
+      seguro: numOuNulo(d.documentos?.seguro),
+    },
+  }
+}
+
+function lerIntervalos(d: unknown): Record<string, Intervalo> | undefined {
+  if (!d || typeof d !== 'object') return undefined
+  const r: Record<string, Intervalo> = {}
+  for (const [k, v] of Object.entries(d as Record<string, { km?: unknown; dias?: unknown }>)) {
+    r[k] = { km: numOuNulo(v?.km), dias: numOuNulo(v?.dias) }
+  }
+  return r
+}
+
+function paraServico(id: string, d: DocumentData): Servico {
+  return {
+    id,
+    item: String(d.item ?? 'outro'),
+    descricao: String(d.descricao ?? ''),
+    data: ms(d.data) || Date.now(),
+    km: numOuNulo(d.km),
+    valor: numOuNulo(d.valor),
+    oficina: String(d.oficina ?? ''),
+    obs: String(d.obs ?? ''),
   }
 }
 
@@ -88,7 +122,18 @@ export function useAbastecimentos(uid: string, vid: string | undefined) {
   return estado.vid === vid ? estado.lista : []
 }
 
-export type DadosVeiculo = Pick<Veiculo, 'nome' | 'tanque' | 'reserva' | 'consumo'>
+export function useServicos(uid: string, vid: string | undefined) {
+  const [estado, setEstado] = useState<{ vid?: string; lista: Servico[] }>({ lista: [] })
+  useEffect(() => {
+    if (!vid) return
+    return onSnapshot(query(servicosRef(uid, vid), orderBy('data', 'desc'), limit(300)), (snap) =>
+      setEstado({ vid, lista: snap.docs.map((d) => paraServico(d.id, d.data())) }),
+    )
+  }, [uid, vid])
+  return estado.vid === vid ? estado.lista : []
+}
+
+export type DadosVeiculo = Pick<Veiculo, 'nome' | 'tanque' | 'reserva' | 'consumo'> & { tipo: 'moto' | 'carro' }
 
 /**
  * O veículo mudou em outro aparelho (ou aba) depois que esta tela carregou.
@@ -122,9 +167,10 @@ async function comVeiculoAtual(
   })
 }
 
-export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora: number) {
+export async function criarVeiculo(uid: string, dados: DadosVeiculo, litrosAgora: number, odometro: number | null) {
   const ref = await addDoc(veiculosRef(uid), {
     ...dados,
+    odometro,
     litrosBase: Math.min(dados.tanque, Math.max(0, litrosAgora)),
     kmTrip: 0,
     versao: 1,
@@ -149,11 +195,13 @@ export async function editarVeiculo(uid: string, v: Veiculo, dados: DadosVeiculo
 
 /** Exclui o veículo e o histórico dele (o Firestore não apaga subcoleções sozinho) */
 export async function excluirVeiculo(uid: string, vid: string) {
-  const historico = await getDocs(abastecimentosRef(uid, vid))
-  for (let i = 0; i < historico.docs.length; i += 400) {
-    const lote = writeBatch(db!)
-    historico.docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref))
-    await lote.commit()
+  for (const ref of [abastecimentosRef(uid, vid), servicosRef(uid, vid)]) {
+    const historico = await getDocs(ref)
+    for (let i = 0; i < historico.docs.length; i += 400) {
+      const lote = writeBatch(db!)
+      historico.docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref))
+      await lote.commit()
+    }
   }
   await deleteDoc(doc(veiculosRef(uid), vid))
 }
@@ -190,6 +238,8 @@ export async function registrarAbastecimento(
     })
     t.update(ref, {
       litrosBase: litrosDepois,
+      // O hodômetro total anda o que o trip marcou antes de zerar
+      odometro: atual.odometro != null ? atual.odometro + v.kmTrip : null,
       kmTrip: 0,
       versao: (atual.versao ?? 0) + 1,
       tripEm: serverTimestamp(),
@@ -197,4 +247,34 @@ export async function registrarAbastecimento(
     })
   })
   return litrosDepois
+}
+
+/** Guarda o km total do painel. Como o trip continua contando, guarda o valor da hora em que o trip foi zerado. */
+export async function definirHodometro(uid: string, v: Veiculo, kmTotal: number) {
+  await comVeiculoAtual(uid, v, (t, atual, ref) => {
+    t.update(ref, {
+      odometro: Math.max(0, kmTotal - atual.kmTrip),
+      versao: (atual.versao ?? 0) + 1,
+      atualizadoEm: serverTimestamp(),
+    })
+  })
+}
+
+/** Intervalos e documentos não mexem no cálculo do tanque, então não precisam da checagem de versão */
+export async function salvarAjustesManutencao(
+  uid: string,
+  vid: string,
+  ajustes: { intervalos: Record<string, Intervalo>; documentos: Documentos },
+) {
+  await updateDoc(doc(veiculosRef(uid), vid), { ...ajustes, atualizadoEm: serverTimestamp() })
+}
+
+export type DadosServico = Omit<Servico, 'id'>
+
+export async function registrarServico(uid: string, vid: string, dados: DadosServico) {
+  await addDoc(servicosRef(uid, vid), { ...dados, criadoEm: serverTimestamp() })
+}
+
+export async function excluirServico(uid: string, vid: string, sid: string) {
+  await deleteDoc(doc(servicosRef(uid, vid), sid))
 }

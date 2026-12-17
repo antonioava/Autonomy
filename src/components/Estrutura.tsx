@@ -3,12 +3,13 @@ import type { User } from 'firebase/auth'
 import type { Veiculo } from '../lib/calculo'
 import { Icone, type NomeIcone } from './Icone'
 
-export type Aba = 'painel' | 'abastecer' | 'historico' | 'veiculos'
+export type Aba = 'painel' | 'abastecer' | 'historico' | 'manutencao' | 'veiculos'
 
-const abas: { id: Aba; rotulo: string; icone: NomeIcone }[] = [
+const abas: { id: Aba; rotulo: string; curto?: string; icone: NomeIcone }[] = [
   { id: 'painel', rotulo: 'Painel', icone: 'painel' },
   { id: 'abastecer', rotulo: 'Abastecer', icone: 'bomba' },
   { id: 'historico', rotulo: 'Histórico', icone: 'historico' },
+  { id: 'manutencao', rotulo: 'Manutenção', curto: 'Serviços', icone: 'chave' },
   { id: 'veiculos', rotulo: 'Veículos', icone: 'carro' },
 ]
 
@@ -21,12 +22,14 @@ type Props = {
   onSelecionar: (id: string) => void
   onSair: () => void
   semNavegacao?: boolean
+  /** Quantos itens de manutenção estão vencidos ou chegando */
+  alertas?: number
   children: ReactNode
 }
 
 const base = import.meta.env.BASE_URL
 
-export function Estrutura({ usuario, aba, onAba, veiculos, selecionado, onSelecionar, onSair, semNavegacao, children }: Props) {
+export function Estrutura({ usuario, aba, onAba, veiculos, selecionado, onSelecionar, onSair, semNavegacao, alertas = 0, children }: Props) {
   const iniciais = (usuario.displayName ?? usuario.email ?? '?')
     .split(' ')
     .map((p) => p[0])
@@ -66,6 +69,7 @@ export function Estrutura({ usuario, aba, onAba, veiculos, selecionado, onSeleci
             {abas.map((a) => (
               <button key={a.id} className="lateral__item" aria-current={aba === a.id ? 'page' : undefined} onClick={() => onAba(a.id)}>
                 <Icone nome={a.icone} /> {a.rotulo}
+                {a.id === 'manutencao' && alertas > 0 && <span className="contador">{alertas}</span>}
               </button>
             ))}
           </nav>
@@ -100,7 +104,8 @@ export function Estrutura({ usuario, aba, onAba, veiculos, selecionado, onSeleci
           {abas.map((a) => (
             <button key={a.id} className="abas__item" aria-current={aba === a.id ? 'page' : undefined} onClick={() => onAba(a.id)}>
               <Icone nome={a.icone} tamanho={22} />
-              <span>{a.rotulo}</span>
+              {a.id === 'manutencao' && alertas > 0 && <span className="contador contador--aba">{alertas}</span>}
+              <span>{a.curto ?? a.rotulo}</span>
             </button>
           ))}
         </nav>
