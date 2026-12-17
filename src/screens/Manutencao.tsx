@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
 import { Campo } from '../components/Campo'
 import { Icone } from '../components/Icone'
 import type { Abastecimento, Veiculo } from '../lib/calculo'
@@ -7,8 +7,12 @@ import {
   excluirServico,
   mensagemDeErro,
   registrarServico,
+  removerFoto,
   salvarAjustesManutencao,
+  salvarFoto,
+  useFoto,
 } from '../lib/dados'
+import { recortarFoto, reduzirFoto, type FotoPronta, type FotoSalva } from '../lib/foto'
 import {
   coresEstado,
   hodometroAtual,
@@ -56,11 +60,31 @@ type Props = {
   servicos: Servico[]
   abastecimentos: Abastecimento[]
   agora?: number
+  /** Só para testes: usa esta foto em vez de buscar no Firestore */
+  foto?: FotoSalva | null
 }
 
 type Tela = { modo: 'visao' } | { modo: 'servico'; item?: string } | { modo: 'ajustes' }
 
-export function Manutencao({ uid, veiculo, servicos, abastecimentos, agora: agoraFixo }: Props) {
+export function Manutencao({ uid, veiculo, servicos, abastecimentos, agora: agoraFixo, foto: fotoFixa }: Props) {
+  const remota = useFoto(uid, fotoFixa === undefined ? veiculo.id : undefined)
+  const foto = fotoFixa !== undefined ? fotoFixa : remota.foto
+  const [pronta, setPronta] = useState<{ de: string; canvas: HTMLCanvasElement } | null>(null)
+  const [usar3d, setUsar3d] = useState(false)
+  const [editandoFoto, setEditandoFoto] = useState(false)
+  const chaveFoto = foto ? `${foto.frente}:${foto.dados.length}:${foto.dados.slice(-32)}` : null
+  useEffect(() => {
+    if (!foto || !chaveFoto) return
+    let vivo = true
+    recortarFoto(foto)
+      .then((r) => vivo && setPronta({ de: chaveFoto, canvas: r.canvas }))
+      .catch(() => vivo && setPronta(null))
+    return () => {
+      vivo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveFoto])
+  const fotoHolo = !usar3d && pronta && pronta.de === chaveFoto ? pronta.canvas : null
   const [agoraInicial] = useState(() => Date.now())
   const agora = agoraFixo ?? agoraInicial
   const [tela, setTela] = useState<Tela>({ modo: 'visao' })
@@ -163,8 +187,34 @@ export function Manutencao({ uid, veiculo, servicos, abastecimentos, agora: agor
             ))}
           </div>
         </div>
+        <div className="holo-fonte">
+          {foto && (
+            <div className="alternador alternador--mini" role="tablist" aria-label="Holograma">
+              <button type="button" role="tab" aria-selected={!usar3d} onClick={() => setUsar3d(false)}>Minha foto</button>
+              <button type="button" role="tab" aria-selected={usar3d} onClick={() => setUsar3d(true)}>3D</button>
+            </div>
+          )}
+          <button className="link-botao" onClick={() => setEditandoFoto((v) => !v)}>
+            <Icone nome="camera" tamanho={16} /> {foto ? 'Trocar foto' : 'Usar foto da minha moto'}
+          </button>
+        </div>
+        {editandoFoto && (
+          <FotoEditor
+            atual={foto}
+            onCancelar={() => setEditandoFoto(false)}
+            onSalvar={async (f) => {
+              await salvarFoto(uid, veiculo.id, f)
+              setUsar3d(false)
+              setEditandoFoto(false)
+            }}
+            onRemover={async () => {
+              await removerFoto(uid, veiculo.id)
+              setEditandoFoto(false)
+            }}
+          />
+        )}
         <Suspense fallback={<div className="holograma holograma--carregando"><span className="girando" /></div>}>
-          <Holograma tipo={tipoDe(veiculo)} pecas={pecas} selecionada={peca} onSelecionar={selecionar} textoCartao={textoCartao} />
+          <Holograma tipo={tipoDe(veiculo)} nome={veiculo.nome} foto={fotoHolo} pecas={pecas} selecionada={peca} onSelecionar={selecionar} textoCartao={textoCartao} />
         </Suspense>
       </section>
 
@@ -561,5 +611,105 @@ function FormAjustes({ uid, veiculo, itens, onPronto }: { uid: string; veiculo: 
         <button className="botao" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
       </div>
     </form>
+  )
+}
+
+function FotoEditor({
+  atual,
+  onSalvar,
+  onCancelar,
+  onRemover,
+}: {
+  atual: FotoSalva | null
+  onSalvar: (f: FotoSalva) => Promise<void>
+  onCancelar: () => void
+  onRemover: () => Promise<void>
+}) {
+  const [dados, setDados] = useState<string | null>(atual?.dados ?? null)
+  const [frente, setFrente] = useState<'esq' | 'dir'>(atual?.frente ?? 'dir')
+  const [previa, setPrevia] = useState<{ chave: string; url: string; r: FotoPronta } | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const chave = dados ? `${frente}:${dados.length}` : null
+
+  useEffect(() => {
+    if (!dados || !chave) return
+    let vivo = true
+    recortarFoto({ dados, frente })
+      .then((r) => vivo && setPrevia({ chave, url: r.canvas.toDataURL('image/png'), r }))
+      .catch(() => vivo && setErro('Não foi possível ler essa foto.'))
+    return () => {
+      vivo = false
+    }
+  }, [dados, frente, chave])
+
+  const p = previa && previa.chave === chave ? previa : null
+  const recorteRuim = p != null && (p.r.cobertura < 0.04 || p.r.cobertura > 0.9)
+
+  async function escolher(arquivo: File | undefined) {
+    if (!arquivo) return
+    setErro(null)
+    try {
+      setDados(await reduzirFoto(arquivo))
+    } catch {
+      setErro('Não foi possível abrir essa imagem.')
+    }
+  }
+
+  async function agir(f: () => Promise<void>) {
+    setOcupado(true)
+    setErro(null)
+    try {
+      await f()
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+      setOcupado(false)
+    }
+  }
+
+  return (
+    <div className="foto-editor">
+      <div className="foto-editor__dicas">
+        <strong>Foto da sua moto</strong>
+        <span>Tire de lado, com a moto inteira e um fundo liso (parede ou muro). O app tira o fundo e transforma em holograma.</span>
+      </div>
+      <div className="foto-editor__corpo">
+        <div className="foto-editor__previa">
+          {p ? <img src={p.url} alt="Prévia da moto sem o fundo" /> : <span className="texto-suave">{dados ? 'Recortando…' : 'Nenhuma foto escolhida'}</span>}
+        </div>
+        <div className="foto-editor__acoes">
+          <label className="botao botao--secundario">
+            <Icone nome="camera" /> {dados ? 'Escolher outra' : 'Escolher foto'}
+            <input type="file" accept="image/*" className="visualmente-oculto" onChange={(e) => escolher(e.target.files?.[0])} />
+          </label>
+          {dados && (
+            <div className="alternador" role="tablist" aria-label="Para que lado está a frente da moto">
+              <button type="button" role="tab" aria-selected={frente === 'esq'} onClick={() => setFrente('esq')}>← Frente</button>
+              <button type="button" role="tab" aria-selected={frente === 'dir'} onClick={() => setFrente('dir')}>Frente →</button>
+            </div>
+          )}
+          {dados && <span className="texto-suave">Marque para que lado a frente da moto está virada na foto.</span>}
+          {recorteRuim && (
+            <div className="aviso aviso--forte">
+              <Icone nome="alerta" />
+              <span>O fundo não saiu direito. Uma foto com fundo mais liso fica melhor.</span>
+            </div>
+          )}
+        </div>
+      </div>
+      {erro && <p className="erro">{erro}</p>}
+      <div className="acoes">
+        {atual && (
+          <button type="button" className="botao botao--fantasma botao--perigo-texto" disabled={ocupado} onClick={() => agir(onRemover)}>
+            <Icone nome="lixo" /> Tirar foto
+          </button>
+        )}
+        <span className="acoes__espaco" />
+        <button type="button" className="botao botao--fantasma" onClick={onCancelar}>Cancelar</button>
+        <button type="button" className="botao" disabled={!dados || !p || ocupado} onClick={() => dados && agir(() => onSalvar({ dados, frente }))}>
+          {ocupado ? 'Salvando…' : 'Usar no holograma'}
+        </button>
+      </div>
+    </div>
   )
 }
